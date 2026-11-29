@@ -1,0 +1,12 @@
+build/
+.gradle/
+local.properties
+*.iml
+.idea/
+.cxx/
+app/src/main/cpp/whisper.cpp/
+app/src/main/assets/vad/
+tests/ui/out/
+tests/ui/*.apk
+tests/native/build/
+tests/native/models/
