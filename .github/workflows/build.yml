@@ -1,0 +1,148 @@
+name: Build and release
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'tests/ui/**'
+      - '.github/workflows/ui-test.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Fetch speech engine source and VAD model
+        run: bash scripts/fetch_native.sh 2>&1 | tee "$RUNNER_TEMP/build.log"; exit ${PIPESTATUS[0]}
+
+      - name: Unit tests (audio, text, formats)
+        run: bash tests/run_core.sh 2>&1 | tee -a "$RUNNER_TEMP/build.log"; exit ${PIPESTATUS[0]}
+
+      - name: Speech engine test (real whisper.cpp on a sample recording)
+        run: bash tests/run_native.sh 2>&1 | tee -a "$RUNNER_TEMP/build.log"; exit ${PIPESTATUS[0]}
+
+      # The app's signing key is made once, on the first build, from the SIGNING_PASSWORD secret, and committed
+      # (it is encrypted with that password). Every later build uses the same key.
+      - name: Create the signing key (first build only)
+        env:
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          exec > >(tee -a "$RUNNER_TEMP/build.log") 2>&1
+          [ -f signing/voxa.p12 ] && exit 0
+          if [ -z "$SIGNING_PASSWORD" ]; then
+            echo "::error::Repository secret SIGNING_PASSWORD is missing. See signing/README.md."
+            exit 1
+          fi
+          keytool -genkeypair -storetype pkcs12 -keystore signing/voxa.p12 -alias voxa -keyalg RSA -keysize 4096 \
+            -validity 36500 -dname "CN=Voxa, O=samaliyan" -storepass "$SIGNING_PASSWORD" -keypass "$SIGNING_PASSWORD"
+          keytool -exportcert -rfc -alias voxa -storetype pkcs12 -keystore signing/voxa.p12 -storepass "$SIGNING_PASSWORD" \
+            | openssl x509 -noout -fingerprint -sha256 | sed 's/.*=//; s/://g' | tr 'A-F' 'a-f' > signing/cert-sha256.txt
+          cat signing/cert-sha256.txt
+          git config user.name ci && git config user.email ci@users.noreply.github.com
+          git add signing/voxa.p12 signing/cert-sha256.txt
+          git commit -qm "Signing key (made by the first build) [skip ci]"
+          git push origin HEAD:main
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Lint and build release APK
+        env:
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          export BUILD_NUMBER=$((GITHUB_RUN_NUMBER + 100))
+          echo "BUILD_NUMBER=$BUILD_NUMBER" >> "$GITHUB_ENV"
+          set -o pipefail
+          gradle --no-daemon lintRelease assembleRelease 2>&1 | tee -a "$RUNNER_TEMP/build.log" || FAILED=1
+          R=app/build/intermediates/lint_intermediate_text_report/release/lintReportRelease/lint-results-release.txt
+          if [ -f "$R" ]; then echo "===== lint report ====="; cat "$R"; cat "$R" >> "$RUNNER_TEMP/build.log"; fi
+          [ -z "${FAILED:-}" ]
+
+      - name: Check the native libraries in the APK
+        run: |
+          exec > >(tee -a "$RUNNER_TEMP/build.log") 2>&1
+          bash tests/check_apk_libs.sh app/build/outputs/apk/release/app-release.apk
+
+      - name: Check signing secret (published APKs must use the app key)
+        env:
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          if [ -z "$SIGNING_PASSWORD" ]; then
+            echo "::error::Repository secret SIGNING_PASSWORD is missing. See signing/README.md."
+            exit 1
+          fi
+          keytool -list -storetype pkcs12 -keystore signing/voxa.p12 -storepass "$SIGNING_PASSWORD" > /dev/null \
+            || { echo "::error::SIGNING_PASSWORD does not open signing/voxa.p12"; exit 1; }
+
+      - name: Verify the APK is signed with the app key
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n1)
+          APK=app/build/outputs/apk/release/app-release.apk
+          "${BT}apksigner" verify --print-certs "$APK" | tee "$RUNNER_TEMP/certs.txt"
+          grep -qi "SHA-256 digest: $(cat signing/cert-sha256.txt)" "$RUNNER_TEMP/certs.txt" \
+            || { echo "::error::APK is not signed with signing/voxa.p12"; exit 1; }
+          cp "$APK" "$RUNNER_TEMP/Voxa.apk"
+          ls -l "$RUNNER_TEMP/Voxa.apk"
+
+      - uses: actions/upload-artifact@v4
+        if: success() || failure()
+        with:
+          name: Voxa-build
+          path: |
+            ${{ runner.temp }}/Voxa.apk
+            app/build/reports/lint-results-release.html
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(sed -n "s/^ *versionName '\([0-9.]*\)'.*/\1/p" app/build.gradle)
+          [ -n "$V" ] || { echo "::error::versionName not found in app/build.gradle"; exit 1; }
+          TAG="v$V"
+          # Release notes = the CHANGELOG section of this version. The last line (code=N) is read by the app.
+          awk -v v="$V" 'index($0,"## ")==1 { if (f) exit; if ($2 == v) { f=1; next } } f' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          [ -s "$RUNNER_TEMP/notes.md" ] || { echo "::error::CHANGELOG.md has no '## $V' section"; exit 1; }
+          printf '\n\ncode=%s\n' "$BUILD_NUMBER" >> "$RUNNER_TEMP/notes.md"
+          { printf 'version=%s\n' "$V"; cat "$RUNNER_TEMP/notes.md"; } > "$RUNNER_TEMP/update.txt"
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" "$RUNNER_TEMP/Voxa.apk" "$RUNNER_TEMP/update.txt" --clobber
+            gh release edit "$TAG" --title "Voxa $V" --notes-file "$RUNNER_TEMP/notes.md" --latest
+            git tag -f "$TAG" "$GITHUB_SHA" && git push -f origin "refs/tags/$TAG" || echo "could not move the tag (not important)"
+          else
+            gh release create "$TAG" "$RUNNER_TEMP/Voxa.apk" "$RUNNER_TEMP/update.txt" --target "$GITHUB_SHA" \
+              --title "Voxa $V" --notes-file "$RUNNER_TEMP/notes.md" --latest
+          fi
+
+      # On failure the log goes to the branch ci-log, so it can be read without the GitHub web page.
+      - name: Publish build log on failure
+        if: failure()
+        env:
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          [ -f "$RUNNER_TEMP/build.log" ] || echo "no log" > "$RUNNER_TEMP/build.log"
+          # GitHub hides secrets only on its own pages, not in files: take the password out before publishing
+          if [ -n "$SIGNING_PASSWORD" ]; then perl -pi -e 's/\Q$ENV{SIGNING_PASSWORD}\E/***/g' "$RUNNER_TEMP/build.log"; fi
+          tail -c 3000000 "$RUNNER_TEMP/build.log" > "$RUNNER_TEMP/build-tail.log"
+          cd "$RUNNER_TEMP" && mkdir logrepo && cd logrepo && git init -q
+          cp "$RUNNER_TEMP/build-tail.log" build.log
+          git config user.name ci && git config user.email ci@users.noreply.github.com
+          git add -A && git commit -qm "build log, run ${{ github.run_number }}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/heads/ci-log
