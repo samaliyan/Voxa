@@ -153,6 +153,9 @@ public final class CoreTest {
     private static void textFilter() {
         eq(TextFilter.clean(" سلام  علي كجا ميري ? ", "fa"), "سلام علی کجا میری؟", "Persian letters and question mark");
         eq(TextFilter.clean("قیمت 1,000 تومان , خوب", "fa"), "قیمت 1,000 تومان، خوب", "comma between digits kept");
+        eq(TextFilter.clean("استاد پرسید Wie heißt du? یعنی اسمت چیه ?", ""), "استاد پرسید Wie heißt du? یعنی اسمت چیه؟",
+                "mixed text: German question mark kept, Persian one converted");
+        eq(TextFilter.clean("Ja, genau. خب, بریم", "fa"), "Ja, genau. خب، بریم", "comma after a German word kept");
         eq(TextFilter.clean("Hello , world !", "en"), "Hello, world!", "space before punctuation");
         eq(TextFilter.clean("Hello? Yes", "en"), "Hello? Yes", "English question mark stays");
         check(TextFilter.isNoise("Untertitel im Auftrag des ZDF, 2020"), "ZDF credit");

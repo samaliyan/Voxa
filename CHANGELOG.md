@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3
+
+- New online engine: Google Gemini (free key from aistudio.google.com). It is made for language classes: German or English words inside a Persian sentence are written in their own language and spelling instead of in Persian letters. Choose "Gemini" under the transcription method.
+- The settings have a Gemini key field with a test button; the app picks a current Gemini Flash model by itself.
+- In mixed text, question marks and commas after German or English words are no longer turned into Persian ones.
+
 ## 1.2
 
 - Faster offline transcription: the recommended model is now Large v3 Turbo Q8, which runs about 3× faster than the Q5 version on phone processors (measured on ARM: about 8 s instead of 25 s of work per 30 s of audio) and is a little more accurate. If you have the Q5 version, the app suggests the faster one.

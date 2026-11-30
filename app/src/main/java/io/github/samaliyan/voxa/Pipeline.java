@@ -141,17 +141,19 @@ final class Pipeline {
                 speech.add(new double[]{0, totalSec});
             }
             boolean offline = Prefs.OFFLINE.equals(job.engine);
-            boolean mixed = Lang.isMixed(job.language);
+            boolean gemini = Prefs.GEMINI.equals(job.engine);
+            // Gemini writes mixed speech itself; Whisper (offline, Groq) needs the speech cut by language
+            boolean mixed = Lang.isMixed(job.language) && !gemini;
             String[] codes = mixed ? Lang.parts(job.language) : null;
             List<SpeechWindows.Window> windows = mixed
                     ? LangPlan.units(speech, totalSec, offline ? LangPlan.UNIT_MAX : 15)
-                    : SpeechWindows.build(speech, totalSec, 0.3, 1.0, offline ? 150 : 600);
+                    : SpeechWindows.build(speech, totalSec, 0.3, 1.0, offline ? 150 : gemini ? 180 : 600);
             if (windows.isEmpty()) {
                 t.status = Transcript.DONE;
                 t.error = "در این فایل صحبتی پیدا نشد.";
                 return t;
             }
-            engine = offline ? new Offline(c, prefs) : new Online(c, prefs.groqKey());
+            engine = offline ? new Offline(c, prefs) : gemini ? new GeminiEngine(c, prefs.geminiKey()) : new Online(c, prefs.groqKey());
             t.model = engine.name();
 
             // windows with their language; null = found by the online service window by window
@@ -217,7 +219,7 @@ final class Pipeline {
                 }
                 lastLang = lang;
                 if ("auto".equals(job.language) && t.detected.isEmpty()) t.detected = engine.detected();
-                List<Segment> clean = TextFilter.filter(segs, mixed ? lang : t.effectiveLanguage());
+                List<Segment> clean = TextFilter.filter(segs, mixed ? lang : gemini ? "" : t.effectiveLanguage());
                 long lastEnd = t.segments.isEmpty() ? -1 : t.segments.get(t.segments.size() - 1).endMs;
                 for (Segment s : clean) if (s.endMs > lastEnd) t.segments.add(s);
                 done += len;
@@ -532,7 +534,7 @@ final class Pipeline {
             }
         }
 
-        private static void waitFor(Job job, long seconds) throws Cancelled {
+        static void waitFor(Job job, long seconds) throws Cancelled {
             int before = job.stage;
             job.stage = Job.WAITING;
             try {
@@ -560,6 +562,86 @@ final class Pipeline {
 
         @Override public String lastLanguage() {
             return last;
+        }
+
+        @Override public void close() {
+            //noinspection ResultOfMethodCallIgnored
+            upload.delete();
+        }
+    }
+
+    /** Gemini: windows of a few minutes, sent as they are; it writes each language in its own script. */
+    static final class GeminiEngine implements Engine {
+        private final Gemini gemini;
+        private final File upload;
+        private boolean wav;        // the service refused the compressed audio once: send WAV from then on
+
+        GeminiEngine(Context c, String key) throws IOException {
+            if (key == null || key.trim().isEmpty()) throw new Groq.Fatal("برای Gemini، کلید رایگان را در تنظیمات وارد کنید.");
+            gemini = new Gemini(key.trim());
+            upload = new File(c.getCacheDir(), "upload-gemini");
+        }
+
+        @Override public String name() {
+            return "gemini";
+        }
+
+        @Override public List<Segment> run(float[] samples, SpeechWindows.Window win, String lang, String prompt, Job job, Fraction p)
+                throws IOException {
+            double seconds = samples.length / 16000.0;
+            try {
+                int failures = 0;
+                String mime = encode(samples);
+                while (true) {
+                    if (job.cancel) throw new Cancelled();
+                    try {
+                        Gemini.Result r = gemini.transcribe(upload, mime, seconds, job.language);
+                        List<Segment> out = new ArrayList<>();
+                        for (Segment s : r.segments) {
+                            out.add(new Segment(win.toSourceMs(s.startMs / 1000.0), win.toSourceMs(s.endMs / 1000.0), s.text));
+                            job.lastText = s.text;
+                        }
+                        p.update(1);
+                        return out;
+                    } catch (Groq.Wait w) {
+                        if (w.daily) throw new Groq.Fatal("سهمیهٔ رایگان امروز Gemini تمام شده است. فردا ادامه دهید (کار از همین‌جا ادامه پیدا می‌کند) یا روش دیگری انتخاب کنید.");
+                        Online.waitFor(job, Math.min(w.seconds, 600));
+                    } catch (Gemini.BadRequest b) {
+                        if (wav) throw new Groq.Fatal("Gemini این بخش صوتی را نپذیرفت. " + b.getMessage());
+                        wav = true;         // try the same window once more as WAV
+                        mime = encode(samples);
+                    } catch (Groq.Fatal f) {
+                        throw f;
+                    } catch (IOException e) {
+                        if (job.cancel) throw new Cancelled();
+                        if (++failures > 4) {
+                            throw new Groq.Fatal("اتصال به Gemini برقرار نشد. اینترنت و VPN را بررسی کنید و دوباره امتحان کنید (کار از همین‌جا ادامه پیدا می‌کند).");
+                        }
+                        Online.waitFor(job, 5L * failures * failures);
+                    }
+                }
+            } finally {
+                //noinspection ResultOfMethodCallIgnored
+                upload.delete();
+            }
+        }
+
+        private String encode(float[] samples) throws IOException {
+            if (wav) {
+                AacEncoder.wav(samples, upload);
+                return "audio/wav";
+            }
+            String mime = AacEncoder.encode(samples, upload);
+            if (mime.contains("wav")) wav = true;
+            return mime;
+        }
+
+        @Override public String detected() {
+            return "";
+        }
+
+        @Override public String lastLanguage() {
+            return "";
         }
 
         @Override public void close() {

@@ -59,8 +59,8 @@ final class NewJobSheet {
         }));
 
         c.addView(label("روش تبدیل"));
-        c.addView(ui.segmented(new String[]{"روی گوشی · آفلاین", "آنلاین · Groq"}, Prefs.ONLINE.equals(engine) ? 1 : 0, i -> {
-            engine = i == 1 ? Prefs.ONLINE : Prefs.OFFLINE;
+        c.addView(ui.segmented(new String[]{"آفلاین", "Groq", "Gemini"}, Prefs.engineIndex(engine), i -> {
+            engine = Prefs.ENGINES[i];
             prefs.setEngine(engine);
             renderInfo();
         }));
@@ -180,6 +180,22 @@ final class NewJobSheet {
                     action = b;
                 }
             }
+        } else if (Prefs.GEMINI.equals(engine)) {
+            boolean key = !prefs.geminiKey().isEmpty();
+            ready = key;
+            iconRes = key ? R.drawable.ic_cloud : R.drawable.ic_key;
+            fg = key ? ui.accent : ui.warn;
+            fill = key ? ui.accentSoft : ui.warnSoft;
+            if (key) {
+                texts.addView(strong("Gemini گوگل"));
+                texts.addView(ui.caption("بهترین برای کلاس زبان: کلمه‌های آلمانی وسط جملهٔ فارسی را به همان آلمانی می‌نویسد. صدا برای گوگل فرستاده می‌شود؛ اینترنت (و در ایران VPN) لازم است."));
+            } else {
+                texts.addView(strong("کلید Gemini لازم است"));
+                texts.addView(ui.caption("کلید رایگان را از aistudio.google.com بگیرید و در تنظیمات وارد کنید."));
+                TextView b = ui.button("وارد کردن کلید", Ui.TONAL, R.drawable.ic_key);
+                b.setOnClickListener(v -> act.startActivity(new Intent(act, SettingsActivity.class)));
+                action = b;
+            }
         } else {
             boolean key = !prefs.groqKey().isEmpty();
             ready = key;
@@ -197,8 +213,8 @@ final class NewJobSheet {
                 action = b;
             }
         }
-        if (Lang.isMixed(language) && ready) {
-            texts.addView(ui.caption("دو زبان: زبانِ هر جمله جدا تشخیص داده می‌شود و هر بخش به زبان خودش نوشته می‌شود؛ کمی بیشتر طول می‌کشد."));
+        if (Lang.isMixed(language) && ready && !Prefs.GEMINI.equals(engine)) {
+            texts.addView(ui.caption("دو زبان: زبانِ هر جمله جدا تشخیص داده می‌شود و هر بخش به زبان خودش نوشته می‌شود. کلمه‌های تکِ آلمانی وسط جملهٔ فارسی را Whisper خوب نمی‌نویسد؛ برای آن‌ها Gemini بهتر است."));
         }
         box.setBackground(ui.round(fill, 18));
         android.widget.ImageView ic = new android.widget.ImageView(act);

@@ -190,9 +190,9 @@ public final class MainActivity extends Activity {
     private void renderSetup() {
         setupBox.removeAllViews();
         Prefs p = new Prefs(this);
-        boolean model = Models.active(this) != null, key = !p.groqKey().isEmpty();
+        boolean model = Models.active(this) != null, key = !p.groqKey().isEmpty() || !p.geminiKey().isEmpty();
         boolean downloading = Downloads.anyRunning();
-        if (model || (key && Prefs.ONLINE.equals(p.engine()))) return;
+        if (model || key) return;
         LinearLayout c = ui.card();
         c.setBackground(ui.round(ui.accentSoft, 22));
         TextView h = ui.text(16, ui.text, Ui.bold());
@@ -201,14 +201,14 @@ public final class MainActivity extends Activity {
         TextView d = ui.text(14, ui.text, Ui.regular());
         d.setLineSpacing(0, 1.3f);
         d.setText(downloading ? Downloads.runningSummary() + "\nدانلود در پس‌زمینه ادامه دارد."
-                : "برای تبدیل بدون اینترنت، یک بار مدل Whisper را دانلود کنید. یا با کلید رایگان Groq، آنلاین تبدیل کنید.");
+                : "برای تبدیل بدون اینترنت، یک بار مدل Whisper را دانلود کنید. یا با کلید رایگان Groq یا Gemini، آنلاین تبدیل کنید.");
         c.addView(d, ui.lpMargins(Ui.MATCH, Ui.WRAP, 4, 12));
         LinearLayout r = ui.row();
         TextView m = ui.button(downloading ? "مشاهده" : "دانلود مدل", Ui.PRIMARY, R.drawable.ic_download);
         m.setOnClickListener(v -> startActivity(new Intent(this, ModelsActivity.class)));
         r.addView(m, ui.lp(Ui.WRAP, ui.dp(44)));
         if (!downloading) {
-            TextView k = ui.button("کلید Groq", Ui.PLAIN, R.drawable.ic_key);
+            TextView k = ui.button("کلید آنلاین", Ui.PLAIN, R.drawable.ic_key);
             k.setOnClickListener(v -> startActivity(new Intent(this, SettingsActivity.class)));
             LinearLayout.LayoutParams kp = ui.lp(Ui.WRAP, ui.dp(44));
             kp.setMarginStart(ui.dp(8));
@@ -353,7 +353,7 @@ public final class MainActivity extends Activity {
         meta.add(date(s.created));
         if (s.durationMs > 0) meta.add(Formats.duration(s.durationMs));
         if (!s.language.isEmpty() && !"auto".equals(s.language)) meta.add(Lang.label(s.language));
-        meta.add(Prefs.ONLINE.equals(s.engine) ? "آنلاین" : "آفلاین");
+        meta.add(Prefs.OFFLINE.equals(s.engine) ? "آفلاین" : Prefs.GEMINI.equals(s.engine) ? "Gemini" : "آنلاین");
         TextView m = ui.caption(TextUtils.join(" · ", meta));
         c.addView(m, ui.lpMargins(Ui.MATCH, Ui.WRAP, 2, 0));
         if (!s.preview.isEmpty()) {

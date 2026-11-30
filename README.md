@@ -1,6 +1,6 @@
 <div align="center">
   <h1>Voxa</h1>
-  <p>Android app that turns recordings into text — Persian, English and German — on the phone, without internet, or online with Groq.</p>
+  <p>Android app that turns recordings into text — Persian, English and German — on the phone, without internet, or online with Groq or Gemini.</p>
 
   [Download the APK](https://github.com/samaliyan/Voxa/releases/latest/download/Voxa.apk) · [Releases](https://github.com/samaliyan/Voxa/releases)
 </div>
@@ -11,6 +11,7 @@ Voxa فایل‌هایی را که با ضبط صدای گوشی (یا هر بر
 
 - **آفلاین:** مدل Whisper روی خود گوشی اجرا می‌شود؛ بدون اینترنت، و صدا هیچ‌جا فرستاده نمی‌شود.
 - **آنلاین:** با کلید رایگان Groq (مدل Whisper large-v3)؛ خیلی سریع.
+- **کلاس‌های دو زبانه:** با کلید رایگان Gemini گوگل؛ کلمه‌های آلمانی یا انگلیسی وسط جملهٔ فارسی به همان زبان نوشته می‌شوند.
 - فارسی، انگلیسی، آلمانی یا تشخیص خودکار زبان؛ فایل‌های چند ثانیه‌ای تا چند ساعته.
 - از برنامهٔ ضبط صدا روی **اشتراک‌گذاری** بزنید و Voxa را انتخاب کنید، یا فایل را از داخل برنامه انتخاب کنید (چند فایل با هم هم می‌شود).
 - کار در پس‌زمینه ادامه دارد، حتی با صفحهٔ خاموش؛ وقتی متن آماده شد اعلان می‌آید.
@@ -49,6 +50,7 @@ Voxa فایل‌هایی را که با ضبط صدای گوشی (یا هر بر
 - **Offline**: [whisper.cpp](https://github.com/ggml-org/whisper.cpp) on the phone's CPU. The native build contains one CPU
   backend per ARM instruction-set level; the fastest one the phone supports is loaded at run time.
 - **Online**: Whisper large-v3 on [Groq](https://console.groq.com) (free API key).
+- **Mixed-language classes**: Google Gemini ([free API key](https://aistudio.google.com/apikey)) writes every word in the language it was spoken in.
 - Speech is found with the Silero VAD model (bundled); silences are skipped, which is faster and avoids text that
   Whisper invents on silence. Remaining speech is processed in windows; the transcript is saved after each window,
   so an interrupted job continues where it stopped.

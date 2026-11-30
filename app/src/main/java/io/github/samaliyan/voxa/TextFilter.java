@@ -34,13 +34,38 @@ final class TextFilter {
             t = t.replace('ي', 'ی')     // Arabic yeh → Persian yeh
                  .replace('ى', 'ی')     // alef maksura → Persian yeh
                  .replace('ك', 'ک');    // Arabic kaf → Persian kaf
-            // Persian punctuation; a comma between digits (1,000) stays
-            t = t.replaceAll("\\s*\\?", "؟").replaceAll("\\s*;", "؛").replaceAll("\\s*,(?![0-9])|(?<![0-9]),", "،");
+            t = persianPunctuation(t);
         }
         t = t.replaceAll("[ \\t\\u00A0]+", " ").trim();
         // no space before punctuation
         t = t.replaceAll(" +([.,!?:;،؛؟])", "$1");
         return collapseRepeats(t);
+    }
+
+    /**
+     * ? ; , after Persian words become ؟ ؛ ، (spaces before them are removed). After a Latin word
+     * (German or English inside a Persian text) they stay as they are; a comma between digits (1,000) stays.
+     */
+    static String persianPunctuation(String t) {
+        StringBuilder b = new StringBuilder(t.length());
+        for (int i = 0; i < t.length(); i++) {
+            char ch = t.charAt(i);
+            if (ch == '?' || ch == ';' || ch == ',') {
+                int j = b.length() - 1;
+                while (j >= 0 && b.charAt(j) == ' ') j--;
+                char prev = j >= 0 ? b.charAt(j) : ' ';
+                char next = i + 1 < t.length() ? t.charAt(i + 1) : ' ';
+                boolean latin = Character.isLetter(prev) && prev < '\u0600';
+                boolean number = ch == ',' && Character.isDigit(prev) && Character.isDigit(next);
+                if (!latin && !number) {
+                    b.setLength(j + 1);
+                    b.append(ch == '?' ? '؟' : ch == ';' ? '؛' : '،');
+                    continue;
+                }
+            }
+            b.append(ch);
+        }
+        return b.toString();
     }
 
     static boolean containsPersian(String s) {

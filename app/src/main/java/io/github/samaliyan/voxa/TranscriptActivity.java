@@ -313,7 +313,7 @@ public final class TranscriptActivity extends Activity {
         if (t.durationMs > 0) items.add(Formats.duration(t.durationMs));
         String lang = t.effectiveLanguage();
         if (!lang.isEmpty() && !"auto".equals(lang)) items.add(Lang.label(lang));
-        if (Prefs.ONLINE.equals(t.engine)) items.add("آنلاین · Groq");
+        if (!Prefs.OFFLINE.equals(t.engine)) items.add(Prefs.engineLabel(t.engine));
         else {
             Models.Info m = Models.find(t.model);
             items.add("آفلاین" + (m != null ? " · " + m.name : ""));
@@ -745,8 +745,7 @@ public final class TranscriptActivity extends Activity {
         TextView l2 = ui.caption("روش");
         l2.setPadding(0, ui.dp(12), 0, ui.dp(6));
         c.addView(l2);
-        c.addView(ui.segmented(new String[]{"آفلاین", "آنلاین"}, Prefs.ONLINE.equals(t.engine) ? 1 : 0,
-                i -> eng[0] = i == 1 ? Prefs.ONLINE : Prefs.OFFLINE));
+        c.addView(ui.segmented(Prefs.ENGINE_PICKER, Prefs.engineIndex(t.engine), i -> eng[0] = Prefs.ENGINES[i]));
         ui.show(ui.dialog().setTitle("تبدیل دوباره").setView(c)
                 .setPositiveButton("شروع", (d, w) -> {
                     if (Prefs.OFFLINE.equals(eng[0]) && Models.active(this) == null) {
@@ -754,8 +753,8 @@ public final class TranscriptActivity extends Activity {
                         startActivity(new Intent(this, ModelsActivity.class));
                         return;
                     }
-                    if (Prefs.ONLINE.equals(eng[0]) && p.groqKey().isEmpty()) {
-                        ui.toastLong("اول کلید Groq را در تنظیمات وارد کنید.");
+                    if (p.missingKey(eng[0]) != null) {
+                        ui.toastLong(p.missingKey(eng[0]));
                         startActivity(new Intent(this, SettingsActivity.class));
                         return;
                     }

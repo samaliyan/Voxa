@@ -73,7 +73,7 @@ final class Groq {
                 o.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"" + name
                         + "\"\r\nContent-Type: " + mime + "\r\n\r\n").getBytes(StandardCharsets.UTF_8));
                 try (InputStream in = new FileInputStream(audio)) {
-                    Store.copy(in, o);
+                    copy(in, o);
                 }
                 o.write(("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
             }
@@ -176,6 +176,12 @@ final class Groq {
         o.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + name + "\"\r\n\r\n").getBytes(StandardCharsets.UTF_8));
         o.write(value.getBytes(StandardCharsets.UTF_8));
         o.write("\r\n".getBytes(StandardCharsets.UTF_8));
+    }
+
+    static void copy(InputStream in, java.io.OutputStream out) throws IOException {
+        byte[] buf = new byte[64 * 1024];
+        int n;
+        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
     }
 
     static String readAll(InputStream in) throws IOException {

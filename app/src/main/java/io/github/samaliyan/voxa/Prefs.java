@@ -5,7 +5,28 @@ import android.content.SharedPreferences;
 
 /** User settings. */
 final class Prefs {
-    static final String OFFLINE = "offline", ONLINE = "online";
+    static final String OFFLINE = "offline", ONLINE = "online", GEMINI = "gemini";
+    static final String[] ENGINES = {OFFLINE, ONLINE, GEMINI};
+    static final String[] ENGINE_PICKER = {"آفلاین", "Groq", "Gemini"};
+
+    static int engineIndex(String e) {
+        for (int i = 0; i < ENGINES.length; i++) if (ENGINES[i].equals(e)) return i;
+        return 0;
+    }
+
+    /** "آفلاین", "آنلاین · Groq", "آنلاین · Gemini" */
+    static String engineLabel(String e) {
+        if (ONLINE.equals(e)) return "آنلاین · Groq";
+        if (GEMINI.equals(e)) return "آنلاین · Gemini";
+        return "آفلاین";
+    }
+
+    /** For an online engine without its key: what to tell the user; otherwise null. */
+    String missingKey(String e) {
+        if (ONLINE.equals(e) && groqKey().isEmpty()) return "اول کلید Groq را در تنظیمات وارد کنید.";
+        if (GEMINI.equals(e) && geminiKey().isEmpty()) return "اول کلید Gemini را در تنظیمات وارد کنید.";
+        return null;
+    }
 
     private final SharedPreferences p;
 
@@ -28,6 +49,10 @@ final class Prefs {
     String groqKey() { return p.getString("groq_key", ""); }
 
     void setGroqKey(String v) { p.edit().putString("groq_key", v == null ? "" : v.trim()).apply(); }
+
+    String geminiKey() { return p.getString("gemini_key", ""); }
+
+    void setGeminiKey(String v) { p.edit().putString("gemini_key", v == null ? "" : v.trim()).apply(); }
 
     /** true = beam search (more accurate, slower) */
     boolean accurate() { return p.getBoolean("accurate", false); }

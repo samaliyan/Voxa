@@ -36,9 +36,10 @@ public final class SettingsActivity extends Activity {
         // engine
         c.addView(ui.section("روش پیش‌فرض تبدیل"));
         LinearLayout engineCard = ui.card();
-        engineCard.addView(ui.segmented(new String[]{"روی گوشی · آفلاین", "آنلاین · Groq"}, Prefs.ONLINE.equals(p.engine()) ? 1 : 0,
-                i -> p.setEngine(i == 1 ? Prefs.ONLINE : Prefs.OFFLINE)));
-        TextView ex = ui.caption("آفلاین: بدون اینترنت و کاملاً خصوصی، سرعت به قدرت گوشی بستگی دارد.\nآنلاین: خیلی سریع، با کلید رایگان Groq؛ صدا برای Groq فرستاده می‌شود.");
+        engineCard.addView(ui.segmented(Prefs.ENGINE_PICKER, Prefs.engineIndex(p.engine()), i -> p.setEngine(Prefs.ENGINES[i])));
+        TextView ex = ui.caption("آفلاین: بدون اینترنت و کاملاً خصوصی، سرعت به قدرت گوشی بستگی دارد.\n"
+                + "Groq: خیلی سریع، با کلید رایگان؛ هر جمله را به یک زبان می‌نویسد.\n"
+                + "Gemini: برای کلاس‌های دو زبانه؛ کلمه‌های هر زبان را به همان زبان می‌نویسد. صدا برای سرویس فرستاده می‌شود.");
         ex.setLineSpacing(0, 1.3f);
         engineCard.addView(ex, ui.lpMargins(Ui.MATCH, Ui.WRAP, 10, 0));
         c.addView(engineCard);
@@ -76,64 +77,18 @@ public final class SettingsActivity extends Activity {
         c.addView(off);
 
         // online
-        c.addView(ui.section("تبدیل آنلاین (Groq)"));
-        LinearLayout on = ui.card();
-        TextView kl = ui.text(15.5f, ui.text, Ui.medium());
-        kl.setText("کلید API");
-        on.addView(kl);
-        LinearLayout kr = ui.row();
-        kr.setBackground(ui.round(ui.surface2, 14));
-        kr.setPadding(ui.dp(12), 0, ui.dp(4), 0);
-        EditText key = new EditText(this);
-        key.setText(p.groqKey());
-        key.setHint("gsk_…");
-        key.setHintTextColor(ui.sub);
-        key.setTextColor(ui.text);
-        key.setTextSize(14);
-        key.setSingleLine(true);
-        key.setBackground(null);
-        key.setTextDirection(View.TEXT_DIRECTION_LTR);
-        key.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        key.setPadding(0, ui.dp(12), 0, ui.dp(12));
-        kr.addView(key, ui.lpWeight());
-        ImageView eye = ui.iconButton(R.drawable.ic_eye, ui.sub, "نمایش کلید");
-        eye.setOnClickListener(v -> {
-            boolean hidden = (key.getInputType() & InputType.TYPE_TEXT_VARIATION_PASSWORD) != 0;
-            key.setInputType(InputType.TYPE_CLASS_TEXT | (hidden ? InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD : InputType.TYPE_TEXT_VARIATION_PASSWORD));
-            key.setSelection(key.getText().length());
-        });
-        kr.addView(eye);
-        on.addView(kr, ui.lpMargins(Ui.MATCH, Ui.WRAP, 8, 8));
-        LinearLayout kb = ui.row();
-        TextView saveKey = ui.button("ذخیره و آزمایش", Ui.PRIMARY, R.drawable.ic_check);
-        final TextView keyStatus = ui.caption("");
-        saveKey.setOnClickListener(v -> {
-            String k = key.getText().toString().trim();
-            p.setGroqKey(k);
-            if (k.isEmpty()) {
-                keyStatus.setText("کلید پاک شد.");
-                return;
-            }
-            keyStatus.setTextColor(ui.sub);
-            keyStatus.setText("در حال آزمایش…");
-            new Thread(() -> {
-                String err = new Groq(k).test();
-                runOnUiThread(() -> {
-                    keyStatus.setTextColor(err == null ? ui.good : ui.danger);
-                    keyStatus.setText(err == null ? "کلید درست است و ذخیره شد." : err);
-                });
-            }).start();
-        });
-        kb.addView(saveKey, ui.lp(Ui.WRAP, ui.dp(44)));
-        on.addView(kb);
-        on.addView(keyStatus, ui.lpMargins(Ui.MATCH, Ui.WRAP, 8, 0));
-        TextView help = ui.caption("کلید رایگان: در console.groq.com/keys با حساب گوگل وارد شوید، «Create API Key» را بزنید و کلیدی را که با gsk_ شروع می‌شود اینجا بچسبانید. پلن رایگان روزانه چند ساعت صدا را تبدیل می‌کند.");
-        help.setLineSpacing(0, 1.3f);
-        on.addView(help, ui.lpMargins(Ui.MATCH, Ui.WRAP, 8, 8));
-        TextView open = ui.button("باز کردن console.groq.com", Ui.PLAIN, 0);
-        open.setOnClickListener(v -> openUrl("https://console.groq.com/keys"));
-        on.addView(open, ui.lp(Ui.WRAP, ui.dp(40)));
-        c.addView(on);
+        c.addView(ui.section("تبدیل آنلاین با Gemini (کلاس‌های دو زبانه)"));
+        c.addView(keyCard(p.geminiKey(), "AIza…", p::setGeminiKey, k -> new Gemini(k).test(),
+                "Gemini گوگل کلمه‌های آلمانی یا انگلیسی وسط جملهٔ فارسی را به همان زبان می‌نویسد؛ برای کلاس زبان بهترین است.\n"
+                        + "کلید رایگان: در aistudio.google.com/apikey با حساب گوگل وارد شوید، «Create API key» را بزنید و کلیدی را که با AIza شروع می‌شود اینجا بچسبانید. "
+                        + "پلن رایگان در روز تعداد محدودی درخواست دارد (هر درخواست حدود سه دقیقه صدا). در ایران VPN لازم است.",
+                "باز کردن aistudio.google.com", "https://aistudio.google.com/apikey"));
+
+        c.addView(ui.section("تبدیل آنلاین با Groq"));
+        c.addView(keyCard(p.groqKey(), "gsk_…", p::setGroqKey, k -> new Groq(k).test(),
+                "Whisper روی Groq؛ خیلی سریع (یک ساعت صدا در یکی دو دقیقه).\n"
+                        + "کلید رایگان: در console.groq.com/keys با حساب گوگل وارد شوید، «Create API Key» را بزنید و کلیدی را که با gsk_ شروع می‌شود اینجا بچسبانید. پلن رایگان روزانه چند ساعت صدا را تبدیل می‌کند.",
+                "باز کردن console.groq.com", "https://console.groq.com/keys"));
 
         // general
         c.addView(ui.section("عمومی"));
@@ -233,5 +188,73 @@ public final class SettingsActivity extends Activity {
         } catch (android.content.ActivityNotFoundException e) {
             ui.toast(u);
         }
+    }
+
+    interface KeyTest {
+        /** @return null when the key works, else a message */
+        String test(String key);
+    }
+
+    /** A key field with show, save-and-test, help text and a link to where the key is made. */
+    private LinearLayout keyCard(String value, String hint, java.util.function.Consumer<String> save, KeyTest tester,
+                                 String helpText, String linkText, String url) {
+        LinearLayout on = ui.card();
+        TextView kl = ui.text(15.5f, ui.text, Ui.medium());
+        kl.setText("کلید API");
+        on.addView(kl);
+        LinearLayout kr = ui.row();
+        kr.setBackground(ui.round(ui.surface2, 14));
+        kr.setPadding(ui.dp(12), 0, ui.dp(4), 0);
+        EditText key = new EditText(this);
+        key.setText(value);
+        key.setHint(hint);
+        key.setHintTextColor(ui.sub);
+        key.setTextColor(ui.text);
+        key.setTextSize(14);
+        key.setSingleLine(true);
+        key.setBackground(null);
+        key.setTextDirection(View.TEXT_DIRECTION_LTR);
+        key.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        key.setPadding(0, ui.dp(12), 0, ui.dp(12));
+        kr.addView(key, ui.lpWeight());
+        ImageView eye = ui.iconButton(R.drawable.ic_eye, ui.sub, "نمایش کلید");
+        eye.setOnClickListener(v -> {
+            boolean hidden = (key.getInputType() & InputType.TYPE_TEXT_VARIATION_PASSWORD) != 0;
+            key.setInputType(InputType.TYPE_CLASS_TEXT | (hidden ? InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD : InputType.TYPE_TEXT_VARIATION_PASSWORD));
+            key.setSelection(key.getText().length());
+        });
+        kr.addView(eye);
+        on.addView(kr, ui.lpMargins(Ui.MATCH, Ui.WRAP, 8, 8));
+        LinearLayout kb = ui.row();
+        TextView saveKey = ui.button("ذخیره و آزمایش", Ui.PRIMARY, R.drawable.ic_check);
+        final TextView keyStatus = ui.caption("");
+        saveKey.setOnClickListener(v -> {
+            String k = key.getText().toString().trim();
+            save.accept(k);
+            if (k.isEmpty()) {
+                keyStatus.setText("کلید پاک شد.");
+                return;
+            }
+            keyStatus.setTextColor(ui.sub);
+            keyStatus.setText("در حال آزمایش…");
+            new Thread(() -> {
+                String err = tester.test(k);
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    keyStatus.setTextColor(err == null ? ui.good : ui.danger);
+                    keyStatus.setText(err == null ? "کلید درست است و ذخیره شد." : err);
+                });
+            }).start();
+        });
+        kb.addView(saveKey, ui.lp(Ui.WRAP, ui.dp(44)));
+        on.addView(kb);
+        on.addView(keyStatus, ui.lpMargins(Ui.MATCH, Ui.WRAP, 8, 0));
+        TextView help = ui.caption(helpText);
+        help.setLineSpacing(0, 1.3f);
+        on.addView(help, ui.lpMargins(Ui.MATCH, Ui.WRAP, 8, 8));
+        TextView open = ui.button(linkText, Ui.PLAIN, 0);
+        open.setOnClickListener(v -> openUrl(url));
+        on.addView(open, ui.lp(Ui.WRAP, ui.dp(40)));
+        return on;
     }
 }

@@ -19,7 +19,7 @@ android {
         targetSdk 34
         // Every GitHub build gets a higher number, so the in-app updater and Android accept it as newer.
         versionCode((System.getenv('BUILD_NUMBER') ?: '1') as int)
-        versionName '1.2'
+        versionName '1.3'
 
         ndk {
             // Phones (arm64) and the emulator used by the UI test (x86_64). -Pabis=x86_64 builds one only.
