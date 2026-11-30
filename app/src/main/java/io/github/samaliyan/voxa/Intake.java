@@ -44,7 +44,10 @@ final class Intake {
         try (Cursor cur = cr.query(uri, new String[]{OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE}, null, null, null)) {
             if (cur != null && cur.moveToFirst()) {
                 int ni = cur.getColumnIndex(OpenableColumns.DISPLAY_NAME), si = cur.getColumnIndex(OpenableColumns.SIZE);
-                if (ni >= 0 && !cur.isNull(ni)) it.name = cur.getString(ni);
+                if (ni >= 0 && !cur.isNull(ni)) {
+                    String n = cur.getString(ni);
+                    if (n != null && !n.trim().isEmpty()) it.name = n.trim();
+                }
                 if (si >= 0 && !cur.isNull(si)) it.size = cur.getLong(si);
             }
         } catch (RuntimeException ignored) {

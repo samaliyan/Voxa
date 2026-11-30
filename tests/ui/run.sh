@@ -40,7 +40,8 @@ wait_for() {
 }
 back() { adb shell input keyevent KEYCODE_BACK; sleep 1.2; }
 open_app() { adb shell am start -f 0x14000000 -n "$PKG/.MainActivity" > /dev/null; sleep 3; }
-app_sh() { adb shell run-as "$PKG" sh -c "$1"; }
+# adb shell joins its arguments into one command line, so the script is quoted once more
+app_sh() { adb shell "run-as $PKG sh -c '$1'"; }
 index() { app_sh 'cat files/transcripts/index.json 2>/dev/null'; }
 
 log "API $API"
