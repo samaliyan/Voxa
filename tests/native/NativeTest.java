@@ -6,6 +6,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Arrays;
 import java.util.Locale;
 
 /**
@@ -82,6 +83,31 @@ public final class NativeTest {
             check(w.transcribe(samples, samples.length, "auto", 4, 1, null, l) == 0, "auto language runs");
             check("en".equals(w.detectedLanguage()), "detects English (" + w.detectedLanguage() + ")");
 
+            // language of a piece among the asked ones (recordings in two languages)
+            String[] codes = {"de", "en", "fa"};
+            float[] full = w.langProbs(samples, samples.length, 4, 0, codes);
+            System.out.println("language (full encoder): " + Arrays.toString(full));
+            check(full != null && full[1] > full[0] && full[1] > full[2], "English most likely, full encoder");
+            long t0 = System.nanoTime();
+            float[] quick = w.langProbs(samples, samples.length, 4, Whisper.audioCtxFor(samples.length), codes);
+            long quickMs = (System.nanoTime() - t0) / 1000000;
+            System.out.println("language (short encoder, " + quickMs + " ms): " + Arrays.toString(quick));
+            check(quick != null && quick[1] > quick[0] && quick[1] > quick[2], "English most likely, short encoder");
+            float[] tiny = new float[16000];
+            System.arraycopy(samples, 16000, tiny, 0, tiny.length);
+            check(w.langProbs(tiny, tiny.length, 4, Whisper.audioCtxFor(tiny.length), codes) != null, "a 1 s piece is measured");
+            // the next transcription must use the full encoder again
+            text.setLength(0);
+            check(w.transcribe(samples, samples.length, "en", 4, 1, null, l) == 0
+                    && text.toString().toLowerCase(Locale.ROOT).contains("ask not"), "transcription after a language check is unchanged");
+            if (a.length > 4) {
+                // German speech made with espeak-ng: German must win over Persian and English
+                float[] de = readWavAny(a[4]);
+                float[] dp = w.langProbs(de, de.length, 4, Whisper.audioCtxFor(de.length), codes);
+                System.out.println("language of the German sample: " + Arrays.toString(dp));
+                check(dp != null && dp[0] > dp[2], "German sample: German more likely than Persian");
+            }
+
             // beam search
             text.setLength(0);
             check(w.transcribe(samples, samples.length, "en", 4, 5, "Kennedy speech.", l) == 0, "beam search runs");
@@ -132,6 +158,18 @@ public final class NativeTest {
         System.arraycopy(a, 0, o, 0, a.length);
         System.arraycopy(b, 0, o, a.length, b.length);
         return o;
+    }
+
+    /** 16-bit mono WAV of any rate, resampled to 16 kHz. */
+    private static float[] readWavAny(String path) throws Exception {
+        int rate;
+        try (RandomAccessFile f = new RandomAccessFile(path, "r")) {
+            byte[] h = new byte[28];
+            f.readFully(h);
+            rate = ByteBuffer.wrap(h).order(ByteOrder.LITTLE_ENDIAN).getInt(24);
+        }
+        float[] s = readWav16k(path);
+        return rate == 16000 ? s : all(new Resampler(rate, 16000), s);
     }
 
     /** 16-bit mono 16 kHz WAV (whisper.cpp's samples/jfk.wav). */

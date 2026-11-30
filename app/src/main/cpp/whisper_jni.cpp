@@ -100,6 +100,11 @@ void logToSystem(ggml_log_level level, const char * text, void * /*user*/) {
     if (level >= GGML_LOG_LEVEL_WARN && text != nullptr) LOGI("%s", text);
 }
 
+// Stops whisper_full after it has made the spectrogram and set the encoder size, before any real work.
+bool stopBeforeEncoder(whisper_context * /*ctx*/, whisper_state * /*state*/, void * /*user*/) {
+    return false;
+}
+
 } // namespace
 
 JNI_FN(nativeLoadBackends)(JNIEnv * env, jclass, jstring dir) -> jboolean {
@@ -210,6 +215,59 @@ JNI_FN(nativeTranscribe)(JNIEnv * env, jclass, jlong handle, jfloatArray samples
     if (env->ExceptionCheck()) return -5;   // the Java exception is rethrown when this call returns
     if (e->abort.load()) return 1;
     return rc == 0 ? 0 : -10 + (rc < 0 ? rc : -rc);
+}
+
+// How likely each of the given languages is in a short piece of speech (codes separated by commas, e.g.
+// "fa,de"), in that order; null on error. audioCtx > 0 encodes only that many encoder frames (50 per
+// second) instead of the full 30 s window: much faster for short pieces, and good enough to tell
+// languages apart.
+JNI_FN(nativeLangProbs)(JNIEnv * env, jclass, jlong handle, jfloatArray samples, jint count, jint threads,
+                        jint audioCtx, jbyteArray langs) -> jfloatArray {
+    auto * e = reinterpret_cast<Engine *>(handle);
+    if (e == nullptr || samples == nullptr || count <= 0 || count > env->GetArrayLength(samples)) return nullptr;
+    if (!whisper_is_multilingual(e->ctx)) return nullptr;
+    std::vector<std::string> codes;
+    {
+        std::string all = bytesToString(env, langs), cur;
+        for (char ch : all) {
+            if (ch == ',') { if (!cur.empty()) codes.push_back(cur); cur.clear(); }
+            else cur += ch;
+        }
+        if (!cur.empty()) codes.push_back(cur);
+    }
+    if (codes.empty()) return nullptr;
+
+    int maxCtx = whisper_model_n_audio_ctx(e->ctx);
+    whisper_full_params p = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
+    p.n_threads = threads > 0 ? threads : 4;
+    p.language = "en";                  // a fixed language, so whisper_full does not detect on its own
+    p.audio_ctx = audioCtx > 0 && audioCtx < maxCtx ? audioCtx : 0;
+    p.no_context = true;
+    p.print_progress = false;
+    p.print_realtime = false;
+    p.print_special = false;
+    p.print_timestamps = false;
+    p.encoder_begin_callback = stopBeforeEncoder;
+
+    jfloat * data = env->GetFloatArrayElements(samples, nullptr);
+    if (data == nullptr) return nullptr;
+    // makes the spectrogram of these samples and sets the encoder size, then stops (returns an error by design)
+    whisper_full(e->ctx, p, data, count);
+    env->ReleaseFloatArrayElements(samples, data, JNI_ABORT);
+
+    std::vector<float> probs(static_cast<size_t>(whisper_lang_max_id() + 1), 0.0f);
+    int id = whisper_lang_auto_detect(e->ctx, 0, p.n_threads, probs.data());
+    if (id < 0) return nullptr;
+
+    jfloatArray out = env->NewFloatArray(static_cast<jsize>(codes.size()));
+    if (out == nullptr) return nullptr;
+    std::vector<jfloat> v(codes.size(), 0.0f);
+    for (size_t i = 0; i < codes.size(); i++) {
+        int lid = whisper_lang_id(codes[i].c_str());
+        if (lid >= 0 && lid < static_cast<int>(probs.size())) v[i] = probs[static_cast<size_t>(lid)];
+    }
+    env->SetFloatArrayRegion(out, 0, static_cast<jsize>(v.size()), v.data());
+    return out;
 }
 
 JNI_FN(nativeDetectedLanguage)(JNIEnv * env, jclass, jlong handle) -> jbyteArray {

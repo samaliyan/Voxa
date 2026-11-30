@@ -36,7 +36,7 @@ jobs:
         run: bash tests/run_core.sh 2>&1 | tee -a "$RUNNER_TEMP/build.log"; exit ${PIPESTATUS[0]}
 
       - name: Speech engine test (real whisper.cpp on a sample recording)
-        run: bash tests/run_native.sh 2>&1 | tee -a "$RUNNER_TEMP/build.log"; exit ${PIPESTATUS[0]}
+        run: sudo apt-get -qq install -y espeak-ng > /dev/null 2>&1; bash tests/run_native.sh 2>&1 | tee -a "$RUNNER_TEMP/build.log"; exit ${PIPESTATUS[0]}
 
       # The app's signing key is made once, on the first build, from the SIGNING_PASSWORD secret, and committed
       # (it is encrypted with that password). Every later build uses the same key.

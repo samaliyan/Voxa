@@ -741,7 +741,7 @@ public final class TranscriptActivity extends Activity {
         TextView l1 = ui.caption("زبان");
         l1.setPadding(0, ui.dp(12), 0, ui.dp(6));
         c.addView(l1);
-        c.addView(ui.segmented(new String[]{"فارسی", "English", "Deutsch", "خودکار"}, Lang.index(t.language), i -> lang[0] = Lang.CODES[i]));
+        c.addView(ui.segmentedRows(Lang.PICKER, 3, Lang.index(t.language), i -> lang[0] = Lang.CODES[i]));
         TextView l2 = ui.caption("روش");
         l2.setPadding(0, ui.dp(12), 0, ui.dp(6));
         c.addView(l2);

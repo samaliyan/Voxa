@@ -3,7 +3,10 @@ package io.github.samaliyan.voxa;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Groups segments into readable paragraphs: a new one after a pause or when one gets long. */
+/**
+ * Groups segments into readable paragraphs: a new one after a pause, when one gets long, or when the
+ * language changes (Persian and German in one class), so each paragraph runs in its own direction.
+ */
 final class Paragraphs {
     private Paragraphs() {}
 
@@ -13,6 +16,7 @@ final class Paragraphs {
         final StringBuilder text = new StringBuilder();
         final int firstSegment;
         int lastSegment;
+        boolean persian;        // written in Persian script; a change of script starts a new paragraph
 
         Paragraph(long startMs, int firstSegment) {
             this.startMs = startMs;
@@ -29,12 +33,15 @@ final class Paragraphs {
             Segment s = segs.get(i);
             String t = s.text.trim();
             if (t.isEmpty()) continue;
+            boolean persian = TextFilter.containsPersian(t);
             boolean start = cur == null
+                    || persian != cur.persian
                     || s.startMs - cur.endMs >= PAUSE_MS
                     || (cur.text.length() >= 420 && endsSentence(cur.text))
                     || cur.text.length() >= 900;
             if (start) {
                 cur = new Paragraph(s.startMs, i);
+                cur.persian = persian;
                 out.add(cur);
             } else {
                 cur.text.append(' ');

@@ -28,6 +28,7 @@ public final class CoreTest {
         textFilter();
         paragraphs();
         formats();
+        langPlan();
         System.out.println(checks + " checks, " + failures + " failed");
         if (failures > 0) System.exit(1);
     }
@@ -212,5 +213,81 @@ public final class CoreTest {
         eq(Formats.fileName("", "srt"), "transcript.srt", "empty file name");
         List<Paragraphs.Paragraph> p = Paragraphs.build(s);
         eq(Formats.text(p, true), "[0:00] Hallo Welt", "text with times");
+    }
+
+    // ------------------------------------------------------------------ two languages in one recording
+
+    private static void langPlan() {
+        check(Lang.isMixed("fa+de") && !Lang.isMixed("fa") && !Lang.isMixed("auto"), "mixed codes recognised");
+        eq(Arrays.toString(Lang.parts("fa+de")), "[fa, de]", "mixed code parts");
+        eq(Lang.CODES.length, Lang.PICKER.length, "a picker label for every language");
+        eq(Lang.label("fa+de"), "فارسی + آلمانی", "mixed label");
+        eq(Lang.stylePrompt("fa+de"), "", "no style prompt for two languages");
+
+        // units: 25 s of speech is cut into three ~8.3 s units; separate sentences stay separate
+        List<double[]> speech = new ArrayList<>();
+        speech.add(new double[]{1, 26});
+        speech.add(new double[]{30, 32});
+        speech.add(new double[]{32.2, 33});     // a short pause: joined to the one before
+        List<SpeechWindows.Window> u = LangPlan.units(speech, 60);
+        eq(u.size(), 4, "units: long speech cut, close parts joined");
+        boolean ok = true;
+        for (SpeechWindows.Window w : u) ok &= w.length <= LangPlan.UNIT_MAX * 16000 + 1 && w.pieces.size() == 1;
+        check(ok, "units are at most 10 s, one piece each");
+        eq(u.get(0).sourceStart(), Math.round(0.85 * 16000), "first unit starts with the padding");
+        long cover = 0;
+        for (int i = 0; i < 3; i++) cover += u.get(i).length;
+        eq(cover, Math.round(26.15 * 16000) - Math.round(0.85 * 16000), "the cut units cover the long speech without gaps");
+        check(LangPlan.units(new ArrayList<>(), 10).isEmpty(), "no speech, no units");
+
+        // probabilities
+        eq(LangPlan.best(new float[]{0.2f, 0.7f}), 1, "most likely language");
+        check(Math.abs(LangPlan.confidence(new float[]{0.3f, 0.1f}) - 0.75f) < 1e-6, "confidence is the share among the asked languages");
+        eq(LangPlan.confidence(new float[]{0f, 0f}), 0f, "no confidence without probabilities");
+
+        // decisions
+        String[] d = LangPlan.decide(new String[]{"fa", "fa", "de", "fa", "fa"}, new float[]{.9f, .9f, .7f, .9f, .9f},
+                new double[]{5, 5, 5, 5, 5}, "fa");
+        eq(String.join(",", d), "fa,fa,fa,fa,fa", "a single doubtful unit follows its neighbours");
+        d = LangPlan.decide(new String[]{"fa", "fa", "de", "fa"}, new float[]{.9f, .9f, .95f, .9f}, new double[]{5, 5, 5, 5}, "fa");
+        eq(String.join(",", d), "fa,fa,de,fa", "a sure German sentence inside Persian stays German");
+        d = LangPlan.decide(new String[]{null, "de", "de", null, "fa"}, new float[]{0, .9f, .55f, 0, .9f}, new double[]{0.5, 5, 2, 0.5, 5}, "fa");
+        eq(String.join(",", d), "de,de,de,de,fa", "unmeasured and short doubtful units take the language before them");
+        d = LangPlan.decide(new String[]{null, null}, new float[]{0, 0}, new double[]{1, 1}, "fa");
+        eq(String.join(",", d), "fa,fa", "nothing measured: the first language");
+
+        // groups: following units of one language become one window, mapped back to the recording
+        List<double[]> sp = new ArrayList<>();
+        for (int i = 0; i < 6; i++) sp.add(new double[]{i * 5, i * 5 + 3});
+        List<SpeechWindows.Window> units = LangPlan.units(sp, 40);
+        eq(units.size(), 6, "six sentences, six units");
+        List<LangPlan.Group> g = LangPlan.group(units, new String[]{"fa", "fa", "de", "de", "de", "fa"}, 150);
+        eq(g.size(), 3, "three runs of one language");
+        eq(g.get(0).lang + g.get(1).lang + g.get(2).lang, "fadefa", "group languages in order");
+        eq(g.get(1).window.pieces.size(), 3, "German run holds three sentences");
+        eq(g.get(1).window.toSourceMs(0), 9850L, "group time maps to the recording");
+        SpeechWindows.Window gw = g.get(1).window;
+        double second = (gw.pieces.get(1).dst + 16000) / 16000.0;    // 1 s into the second sentence
+        eq(gw.toSourceMs(second), 15850L, "time inside a later sentence maps to the recording");
+        g = LangPlan.group(units, new String[]{"de", "de", "de", "de", "de", "de"}, 10);
+        check(g.size() >= 2, "groups respect the longest window");
+        for (LangPlan.Group x : g) check(x.window.length <= 10 * 16000, "group not longer than allowed");
+
+        // online: the service's language among the asked ones
+        String[] fd = {"fa", "de"};
+        eq(LangPlan.pick("de", "Guten Morgen", fd), "de", "named language kept");
+        eq(LangPlan.pick("ar", "سلام بچه‌ها", fd), "fa", "Persian taken for Arabic: the script decides");
+        eq(LangPlan.pick("en", "Good morning", fd), "de", "Latin script, not asked for: the Latin-script language");
+        eq(LangPlan.pick("", "", fd), "de", "nothing known: decided by the (empty, Latin) text");
+
+        // paragraphs split where the language changes
+        List<Segment> segs = new ArrayList<>();
+        segs.add(new Segment(0, 1000, "امروز درس جدید داریم."));
+        segs.add(new Segment(1100, 2000, "Ich heiße Anna."));
+        segs.add(new Segment(2100, 3000, "Wie heißt du?"));
+        segs.add(new Segment(3100, 4000, "یعنی اسم تو چیست؟"));
+        List<Paragraphs.Paragraph> ps = Paragraphs.build(segs);
+        eq(ps.size(), 3, "a new paragraph at each change of language");
+        eq(ps.get(1).text.toString(), "Ich heiße Anna. Wie heißt du?", "German sentences together");
     }
 }

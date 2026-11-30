@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1
+
+- New languages: "Persian + German" and "Persian + English", for recordings with two languages, such as a language class taught in Persian. The language of every sentence is detected on its own, and each part is written in its own language and script (German is no longer turned into Persian).
+- The transcript starts a new paragraph where the language changes, so Persian and German paragraphs each read in their own direction.
+- A file name that a sharing app leaves empty shows as "audio file".
+
 ## 1.0
 
 - First version.

@@ -4,7 +4,7 @@ import java.io.File;
 
 /** A recording waiting for, or in, transcription. The transcript with the same id holds the result. */
 final class Job {
-    static final int QUEUED = 0, PREPARING = 1, DETECTING = 2, TRANSCRIBING = 3, WAITING = 4;
+    static final int QUEUED = 0, PREPARING = 1, DETECTING = 2, TRANSCRIBING = 3, WAITING = 4, LANGUAGES = 5;
 
     final long id;
     final String title;
@@ -36,6 +36,7 @@ final class Job {
             case DETECTING: return "پیدا کردن بخش‌های گفتار";
             case TRANSCRIBING: return "تبدیل به متن";
             case WAITING: return "در انتظار";
+            case LANGUAGES: return "تشخیص زبان هر بخش";
             default: return "";
         }
     }

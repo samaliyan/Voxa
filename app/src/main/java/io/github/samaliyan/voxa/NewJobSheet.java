@@ -52,10 +52,10 @@ final class NewJobSheet {
         renderFiles();
 
         c.addView(label("زبان صحبت‌ها"));
-        String[] langs = {"فارسی", "English", "Deutsch", "خودکار"};
-        c.addView(ui.segmented(langs, Lang.index(language), i -> {
+        c.addView(ui.segmentedRows(Lang.PICKER, 3, Lang.index(language), i -> {
             language = Lang.CODES[i];
             prefs.setLanguage(language);
+            renderInfo();
         }));
 
         c.addView(label("روش تبدیل"));
@@ -189,6 +189,9 @@ final class NewJobSheet {
                 b.setOnClickListener(v -> act.startActivity(new Intent(act, SettingsActivity.class)));
                 action = b;
             }
+        }
+        if (Lang.isMixed(language) && ready) {
+            texts.addView(ui.caption("دو زبان: زبانِ هر جمله جدا تشخیص داده می‌شود و هر بخش به زبان خودش نوشته می‌شود؛ کمی بیشتر طول می‌کشد."));
         }
         box.setBackground(ui.round(fill, 18));
         android.widget.ImageView ic = new android.widget.ImageView(act);

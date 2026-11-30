@@ -80,6 +80,24 @@ final class Whisper implements Closeable {
                 prompt == null || prompt.isEmpty() ? null : bytes(prompt), l);
     }
 
+    /**
+     * How likely each language is in a short piece of speech.
+     * @param codes    languages to compare, e.g. {"fa", "de"}
+     * @param audioCtx encoder frames to use (50 per second of audio); 0 = the full 30 s window
+     * @return one probability per code, in the same order, or null on error
+     */
+    float[] langProbs(float[] samples, int count, int threads, int audioCtx, String[] codes) {
+        if (handle == 0) throw new IllegalStateException("closed");
+        return nativeLangProbs(handle, samples, count, threads, audioCtx, bytes(String.join(",", codes)));
+    }
+
+    /** Encoder frames for a piece of this many samples, with a margin, rounded up to 64 (at most 1500). */
+    static int audioCtxFor(int samples) {
+        int frames = (int) Math.ceil(samples / 16000.0 * 50) + 32;
+        frames = (frames + 63) / 64 * 64;
+        return Math.min(1500, Math.max(128, frames));
+    }
+
     String detectedLanguage() {
         return handle == 0 ? "" : utf8(nativeDetectedLanguage(handle));
     }
@@ -159,6 +177,8 @@ final class Whisper implements Closeable {
                                                byte[] prompt, Listener l);
 
     private static native byte[] nativeDetectedLanguage(long h);
+
+    private static native float[] nativeLangProbs(long h, float[] samples, int count, int threads, int audioCtx, byte[] langs);
 
     private static native long nativeVadInit(String path, int threads);
 

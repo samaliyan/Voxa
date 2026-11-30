@@ -18,7 +18,7 @@ final class Pipeline {
     private Pipeline() {}
 
     /** Share of the progress bar for each step. */
-    private static final float P_DECODE = 0.12f, P_VAD = 0.06f;
+    private static final float P_DECODE = 0.12f, P_VAD = 0.06f, P_LANG = 0.1f;
 
     private static volatile Whisper running;
     private static Whisper cached;
@@ -141,25 +141,52 @@ final class Pipeline {
                 speech.add(new double[]{0, totalSec});
             }
             boolean offline = Prefs.OFFLINE.equals(job.engine);
-            List<SpeechWindows.Window> windows = SpeechWindows.build(speech, totalSec, 0.3, 1.0, offline ? 150 : 600);
+            boolean mixed = Lang.isMixed(job.language);
+            String[] codes = mixed ? Lang.parts(job.language) : null;
+            List<SpeechWindows.Window> windows = mixed
+                    ? LangPlan.units(speech, totalSec, offline ? LangPlan.UNIT_MAX : 15)
+                    : SpeechWindows.build(speech, totalSec, 0.3, 1.0, offline ? 150 : 600);
             if (windows.isEmpty()) {
                 t.status = Transcript.DONE;
                 t.error = "در این فایل صحبتی پیدا نشد.";
                 return t;
             }
+            engine = offline ? new Offline(c, prefs) : new Online(c, prefs.groqKey());
+            t.model = engine.name();
+
+            // windows with their language; null = found by the online service window by window
+            List<SpeechWindows.Window> plan = new ArrayList<>();
+            List<String> planLang = new ArrayList<>();
+            if (mixed && offline) {
+                job.stage = Job.LANGUAGES;
+                job.progress = P_DECODE + P_VAD;
+                Jobs.notifyChanged();
+                List<LangPlan.Group> groups = detectLanguages((Offline) engine, pcm, windows, codes, resumeFrom, job);
+                for (LangPlan.Group g : groups) {
+                    plan.add(g.window);
+                    planLang.add(g.lang);
+                }
+            } else {
+                for (SpeechWindows.Window w : windows) {
+                    plan.add(w);
+                    planLang.add(mixed ? null : job.language);
+                }
+            }
+            final float base0 = mixed && offline ? P_DECODE + P_VAD + P_LANG : P_DECODE + P_VAD;
 
             // 3. recognise
             job.stage = Job.TRANSCRIBING;
-            job.progress = P_DECODE + P_VAD;
+            job.progress = base0;
             Jobs.notifyChanged();
-            engine = offline ? new Offline(c, prefs) : new Online(c, prefs.groqKey());
-            t.model = engine.name();
             double work = 0;
-            for (SpeechWindows.Window w : windows) if (endMs(w) > resumeFrom) work += w.length / 16000.0;
+            for (SpeechWindows.Window w : plan) if (endMs(w) > resumeFrom) work += w.length / 16000.0;
             double done = 0;
             long recogStart = System.currentTimeMillis();
             String prompt = t.segments.isEmpty() ? Lang.stylePrompt(job.language) : tail(t.segments);
-            for (SpeechWindows.Window w : windows) {
+            String lastLang = null;
+            for (int wi = 0; wi < plan.size(); wi++) {
+                SpeechWindows.Window w = plan.get(wi);
+                String lang = planLang.get(wi);
                 if (endMs(w) <= resumeFrom) continue;     // finished before the interruption
                 if (job.cancel) throw new Cancelled();
                 float[] samples;
@@ -167,22 +194,37 @@ final class Pipeline {
                     samples = pf.window(w);
                 }
                 final double base = done, len = w.length / 16000.0, total = work;
-                List<Segment> segs = engine.run(samples, w, job.language, prompt, job, frac -> {
+                Fraction progress = frac -> {
                     double d = base + len * Math.max(0, Math.min(1, frac));
-                    job.progress = (float) (P_DECODE + P_VAD + (1 - P_DECODE - P_VAD) * d / total);
+                    job.progress = (float) (base0 + (1 - base0) * d / total);
                     long el = System.currentTimeMillis() - recogStart;
                     if (d > 0 && el > 15000) job.etaMs = (long) (el / d * (total - d));
                     Jobs.notifyChanged();
-                });
+                };
+                List<Segment> segs;
+                if (lang == null) {
+                    // online, two languages: the service finds the language of this short window; when it
+                    // names one that was not asked for, the window is done again in the right one
+                    segs = engine.run(samples, w, "auto", "", job, progress);
+                    lang = LangPlan.pick(engine.lastLanguage(), joined(segs), codes);
+                    if (!lang.equals(engine.lastLanguage())) {
+                        segs = engine.run(samples, w, lang, Lang.stylePrompt(lang), job, progress);
+                    }
+                } else {
+                    // a window in another language than the one before starts from that language's style
+                    if (mixed && !lang.equals(lastLang)) prompt = Lang.stylePrompt(lang);
+                    segs = engine.run(samples, w, lang, prompt, job, progress);
+                }
+                lastLang = lang;
                 if ("auto".equals(job.language) && t.detected.isEmpty()) t.detected = engine.detected();
-                List<Segment> clean = TextFilter.filter(segs, t.effectiveLanguage());
+                List<Segment> clean = TextFilter.filter(segs, mixed ? lang : t.effectiveLanguage());
                 long lastEnd = t.segments.isEmpty() ? -1 : t.segments.get(t.segments.size() - 1).endMs;
                 for (Segment s : clean) if (s.endMs > lastEnd) t.segments.add(s);
                 done += len;
                 t.resumeFromMs = endMs(w);
                 t.processingMs = prior + System.currentTimeMillis() - started;
                 persist(c, t);
-                if (!t.segments.isEmpty()) prompt = tail(t.segments);
+                if (!clean.isEmpty()) prompt = tail(clean);
             }
             if (offline && work > 30) {
                 prefs.setSpeed(engine.name(), prefs.accurate(), (float) ((System.currentTimeMillis() - recogStart) / 1000.0 / work));
@@ -236,6 +278,43 @@ final class Pipeline {
     private static long endMs(SpeechWindows.Window w) {
         SpeechWindows.Piece p = w.pieces.get(w.pieces.size() - 1);
         return (p.src + p.len) * 1000 / 16000;
+    }
+
+    private static String joined(List<Segment> segs) {
+        StringBuilder b = new StringBuilder();
+        for (Segment s : segs) b.append(s.text).append(' ');
+        return b.toString();
+    }
+
+    /**
+     * Two languages, offline: finds the language of every short unit of speech, then joins following
+     * units of the same language into windows. Units that end before resumeFrom were done earlier and
+     * are not measured again.
+     */
+    private static List<LangPlan.Group> detectLanguages(Offline engine, File pcm, List<SpeechWindows.Window> units,
+                                                        String[] codes, long resumeFrom, Job job) throws IOException {
+        int n = units.size();
+        String[] langs = new String[n];
+        float[] conf = new float[n];
+        double[] seconds = new double[n];
+        try (PcmFile pf = new PcmFile(pcm)) {
+            for (int i = 0; i < n; i++) {
+                if (job.cancel) throw new Cancelled();
+                SpeechWindows.Window u = units.get(i);
+                seconds[i] = u.length / 16000.0;
+                if (endMs(u) <= resumeFrom || seconds[i] < LangPlan.UNIT_MIN) continue;
+                float[] probs = engine.langProbs(pf.window(u), codes);
+                if (job.cancel) throw new Cancelled();
+                if (probs != null) {
+                    langs[i] = codes[LangPlan.best(probs)];
+                    conf[i] = LangPlan.confidence(probs);
+                }
+                job.progress = P_DECODE + P_VAD + P_LANG * (i + 1) / n;
+                Jobs.notifyChanged();
+            }
+        }
+        String[] decided = LangPlan.decide(langs, conf, seconds, codes[0]);
+        return LangPlan.group(units, decided, 150);
     }
 
     /** The end of the text so far, given to the next window as context. */
@@ -317,6 +396,9 @@ final class Pipeline {
 
         String detected();
 
+        /** Language of the last window as found by the engine ("" when it was given one). */
+        String lastLanguage();
+
         void close();
     }
 
@@ -374,6 +456,22 @@ final class Pipeline {
             return detected;
         }
 
+        @Override public String lastLanguage() {
+            return "";
+        }
+
+        /** Probability of each code in a short unit of speech, or null when the model cannot tell. */
+        float[] langProbs(float[] samples, String[] codes) throws IOException {
+            if (!w.multilingual()) return null;
+            w.resetAbort();
+            running = w;
+            try {
+                return w.langProbs(samples, samples.length, threads, Whisper.audioCtxFor(samples.length), codes);
+            } finally {
+                running = null;
+            }
+        }
+
         @Override public void close() {
             // the model stays loaded for the next recording; WorkService frees it when idle
             releaseUse();
@@ -384,6 +482,7 @@ final class Pipeline {
         private final Groq groq;
         private final File upload;
         private String detected = "";
+        private String last = "";
 
         Online(Context c, String key) throws IOException {
             if (key == null || key.trim().isEmpty()) throw new Groq.Fatal("برای حالت آنلاین، کلید رایگان Groq را در تنظیمات وارد کنید.");
@@ -405,6 +504,7 @@ final class Pipeline {
                     try {
                         Groq.Result r = groq.transcribe(upload, mime, lang, prompt);
                         if (detected.isEmpty()) detected = r.language;
+                        last = r.language == null ? "" : r.language;
                         List<Segment> out = new ArrayList<>();
                         for (Segment s : r.segments) {
                             out.add(new Segment(win.toSourceMs(s.startMs / 1000.0), win.toSourceMs(s.endMs / 1000.0), s.text));
@@ -456,6 +556,10 @@ final class Pipeline {
 
         @Override public String detected() {
             return detected;
+        }
+
+        @Override public String lastLanguage() {
+            return last;
         }
 
         @Override public void close() {

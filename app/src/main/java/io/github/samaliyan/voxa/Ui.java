@@ -418,6 +418,39 @@ final class Ui {
         return r;
     }
 
+    /** Like {@link #segmented}, in rows of perRow items that share one selection. */
+    LinearLayout segmentedRows(String[] labels, int perRow, int selected, Choice c) {
+        LinearLayout box = column();
+        box.setBackground(round(surface2, 24));
+        box.setPadding(dp(4), dp(4), dp(4), dp(4));
+        final TextView[] items = new TextView[labels.length];
+        LinearLayout r = null;
+        for (int i = 0; i < labels.length; i++) {
+            if (i % perRow == 0) {
+                r = row();
+                box.addView(r, lp(MATCH, WRAP));
+            }
+            TextView t = text(13.5f, sub, medium);
+            t.setText(labels[i]);
+            t.setGravity(Gravity.CENTER);
+            t.setMinHeight(dp(40));
+            t.setPadding(dp(4), dp(4), dp(4), dp(4));
+            t.setSingleLine(true);
+            t.setEllipsize(TextUtils.TruncateAt.END);
+            t.setFocusable(true);
+            t.setClickable(true);
+            items[i] = t;
+            final int idx = i;
+            t.setOnClickListener(v -> {
+                for (int k = 0; k < items.length; k++) paintSegment(items[k], k == idx);
+                c.chosen(idx);
+            });
+            paintSegment(t, i == selected);
+            r.addView(t, lpWeight());
+        }
+        return box;
+    }
+
     private void paintSegment(TextView t, boolean on) {
         t.setSelected(on);
         t.setTextColor(on ? accent : sub);
