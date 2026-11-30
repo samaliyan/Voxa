@@ -1,0 +1,22 @@
+name: ARM speed benchmark
+on:
+  push:
+    branches: [bench]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  bench:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Benchmark
+        run: bash bench.sh 2>&1 | tee bench.log
+      - name: Publish results
+        if: always()
+        run: |
+          mkdir -p /tmp/out && cp bench.log /tmp/out/ 2>/dev/null || true
+          cd /tmp/out && git init -q && git checkout -q -b bench-results && git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm results
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" bench-results
