@@ -1,0 +1,32 @@
+[ui] API 35
+[ui] (closed a system 'not responding' dialog)
+[ui] shot 01-home-empty
+[ui] (closed a system 'not responding' dialog)
+[ui] ok: sees 'Voxa'
+[ui] (closed a system 'not responding' dialog)
+[ui] ok: sees 'دانلود مدل'
+[ui] (closed a system 'not responding' dialog)
+[ui] (closed a system 'not responding' dialog)
+[ui] shot 02-models
+[ui] (closed a system 'not responding' dialog)
+[ui] (closed a system 'not responding' dialog)
+[ui] shot 03-settings
+[ui] (closed a system 'not responding' dialog)
+[ui] shot 04-settings-bottom
+[ui] (closed a system 'not responding' dialog)
+[ui] shot 05-home-model-ready
+[ui] media id: 1000000019
+[ui] (closed a system 'not responding' dialog)
+[ui] shot 06-sheet
+[ui] (closed a system 'not responding' dialog)
+[ui] FAIL: expected 'jfk.wav' on screen
+[ui] (closed a system 'not responding' dialog)
+[ui] (closed a system 'not responding' dialog)
+[ui] shot 07-sheet-online
+[ui] (closed a system 'not responding' dialog)
+[ui] (closed a system 'not responding' dialog)
+[ui] (closed a system 'not responding' dialog)
+[ui] shot 08-sheet-ready
+[ui] (closed a system 'not responding' dialog)
+[ui] (closed a system 'not responding' dialog)
+[ui] shot 09-working
