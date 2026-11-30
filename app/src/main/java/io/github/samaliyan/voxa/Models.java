@@ -28,23 +28,27 @@ final class Models {
         }
     }
 
-    static final Info TURBO = new Info("turbo-q5", "ggml-large-v3-turbo-q5_0.bin", "Large v3 Turbo",
+    // Q8 runs about 3× faster than Q5 on phone processors (measured on ARM: 7.8 s against 24.6 s of
+    // encoder work per 30 s of audio): Q8 uses the processor's fast integer instructions, Q5 does not.
+    static final Info TURBO_Q8 = new Info("turbo-q8", "ggml-large-v3-turbo-q8_0.bin", "Large v3 Turbo",
             "دقیق و سریع",
-            "بهترین تعادل دقت و سرعت برای فارسی، انگلیسی و آلمانی.", 574, 4, true);
-    static final Info TURBO_Q8 = new Info("turbo-q8", "ggml-large-v3-turbo-q8_0.bin", "Large v3 Turbo · Q8",
-            "دقیق‌تر",
-            "کمی دقیق‌تر از Turbo معمولی، با حجم و حافظهٔ بیشتر.", 874, 6, false);
+            "بهترین انتخاب برای فارسی، انگلیسی و آلمانی؛ حدود ۳ برابر سریع‌تر از نسخهٔ کم‌حجم.", 874, 4, true);
+    static final Info TURBO = new Info("turbo-q5", "ggml-large-v3-turbo-q5_0.bin", "Large v3 Turbo · کم‌حجم",
+            "حجم کمتر، کندتر",
+            "همان دقت با حجم کمتر؛ ولی روی گوشی حدود ۳ برابر کندتر. فقط اگر جای خالی کم دارید.", 574, 4, false);
     static final Info LARGE = new Info("large-q5", "ggml-large-v3-q5_0.bin", "Large v3",
-            "بیشترین دقت",
-            "دقیق‌ترین مدل، به‌خصوص برای فارسی؛ چند برابر کندتر از Turbo. برای گوشی‌های قوی.", 1080, 6, false);
-    static final Info SMALL = new Info("small-q5", "ggml-small-q5_1.bin", "Small",
-            "سبک و سریع",
-            "حجم کم و سرعت زیاد؛ برای انگلیسی و آلمانی خوب، برای فارسی دقت کمتر.", 190, 2, false);
+            "بیشترین دقت، خیلی کند",
+            "دقیق‌ترین مدل، به‌خصوص برای فارسی؛ ولی چندین برابر کندتر از Turbo. فقط برای فایل‌های کوتاه.", 1080, 6, false);
+    static final Info SMALL = new Info("small-q8", "ggml-small-q8_0.bin", "Small",
+            "سبک و خیلی سریع",
+            "حجم کم و سرعت زیاد؛ برای انگلیسی و آلمانی خوب، برای فارسی دقت کمتر.", 264, 2, false);
     static final Info CUSTOM = new Info("custom", "custom.bin", "مدل واردشده",
             "از فایل",
             "مدلی که خودتان از حافظهٔ گوشی وارد کرده‌اید.", 0, 0, false);
 
-    static final Info[] CATALOG = {TURBO, TURBO_Q8, LARGE, SMALL};
+    static final Info[] CATALOG = {TURBO_Q8, SMALL, TURBO, LARGE};
+
+    static final Info RECOMMENDED = TURBO_Q8;
 
     static Info find(String id) {
         for (Info i : CATALOG) if (i.id.equals(id)) return i;

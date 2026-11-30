@@ -48,7 +48,7 @@ public final class ModelsActivity extends Activity {
         String cur = p.downloadSource();
         help.addView(ui.segmented(src, "hf".equals(cur) ? 1 : "mirror".equals(cur) ? 2 : 0,
                 i -> p.setDownloadSource(i == 1 ? "hf" : i == 2 ? "mirror" : "auto")), ui.lpMargins(Ui.MATCH, Ui.WRAP, 10, 10));
-        TextView h2 = ui.caption("یا فایل مدل (مثلاً ggml-large-v3-turbo-q5_0.bin) را با کامپیوتر از huggingface.co/ggerganov/whisper.cpp بگیرید، به گوشی بفرستید و اینجا وارد کنید.");
+        TextView h2 = ui.caption("یا فایل مدل (مثلاً ggml-large-v3-turbo-q8_0.bin) را با کامپیوتر از huggingface.co/ggerganov/whisper.cpp بگیرید، به گوشی بفرستید و اینجا وارد کنید.");
         h2.setLineSpacing(0, 1.3f);
         help.addView(h2);
         TextView imp = ui.button("وارد کردن فایل مدل", Ui.TONAL, R.drawable.ic_folder);

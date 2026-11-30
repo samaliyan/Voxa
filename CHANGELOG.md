@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2
+
+- Faster offline transcription: the recommended model is now Large v3 Turbo Q8, which runs about 3× faster than the Q5 version on phone processors (measured on ARM: about 8 s instead of 25 s of work per 30 s of audio) and is a little more accurate. If you have the Q5 version, the app suggests the faster one.
+- The Small model is now Q8 too (faster).
+- A newly downloaded model is used right away.
+
 ## 1.1
 
 - New languages: "Persian + German" and "Persian + English", for recordings with two languages, such as a language class taught in Persian. The language of every sentence is detected on its own, and each part is written in its own language and script (German is no longer turned into Persian).

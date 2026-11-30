@@ -158,6 +158,13 @@ final class NewJobSheet {
                 texts.addView(strong("مدل " + m.name + (prefs.accurate() ? " · حالت دقیق" : "")));
                 String est = estimate(m);
                 texts.addView(ui.caption("بدون اینترنت؛ صدا از گوشی خارج نمی‌شود." + (est != null ? "\n" + est : "")));
+                if (m == Models.TURBO || m == Models.LARGE) {
+                    // these run several times slower on phones than the recommended model
+                    texts.addView(ui.caption("برای سرعت تا ۳ برابر بیشتر، مدل «" + Models.RECOMMENDED.name + "» را از «مدل‌های آفلاین» بگیرید."));
+                    TextView b = ui.button("مدل سریع‌تر", Ui.TONAL, R.drawable.ic_download);
+                    b.setOnClickListener(v -> act.startActivity(new Intent(act, ModelsActivity.class)));
+                    action = b;
+                }
             } else {
                 ready = false;
                 iconRes = R.drawable.ic_download; fg = ui.warn; fill = ui.warnSoft;
@@ -167,7 +174,7 @@ final class NewJobSheet {
                     texts.addView(ui.caption("پس از پایان دانلود می‌توانید شروع کنید."));
                 } else {
                     texts.addView(strong("هنوز مدل آفلاین ندارید"));
-                    texts.addView(ui.caption("یک بار مدل را دانلود کنید (حدود " + Formats.size(Models.TURBO.approxMb * 1024L * 1024) + ")؛ بعد بدون اینترنت کار می‌کند."));
+                    texts.addView(ui.caption("یک بار مدل را دانلود کنید (حدود " + Formats.size(Models.RECOMMENDED.approxMb * 1024L * 1024) + ")؛ بعد بدون اینترنت کار می‌کند."));
                     TextView b = ui.button("دانلود مدل", Ui.TONAL, R.drawable.ic_download);
                     b.setOnClickListener(v -> act.startActivity(new Intent(act, ModelsActivity.class)));
                     action = b;

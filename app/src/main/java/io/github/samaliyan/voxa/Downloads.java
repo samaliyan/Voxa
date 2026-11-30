@@ -134,7 +134,7 @@ final class Downloads {
                 if (target.exists() && !target.delete()) throw new IOException("cannot replace");
                 if (!part.renameTo(target)) throw new IOException("rename failed");
                 s.error = null;
-                if (Models.active(c) == null || new Prefs(c).model().isEmpty()) new Prefs(c).setModel(info.id);
+                new Prefs(c).setModel(info.id);     // a model is downloaded to be used
                 return;
             } catch (IOException e) {
                 if (s.cancel) throw e;
