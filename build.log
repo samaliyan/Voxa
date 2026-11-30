@@ -1,0 +1,73 @@
+warning: refs/tags/v1.9.6 00c1630c14fc8fc187aa4c5ae3975d81ac2e6517 is not a commit!
+Note: switching to '96ec4d9823e9d0211944172da35f9f29134af990'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+  % Total    % Received % Xferd  Average Speed  Time    Time    Time   Current
+                                 Dload  Upload  Total   Spent   Left   Speed
+  0      0   0      0   0      0      0      0                              0100   1177 100   1177   0      0  14033      0                              0100   1177 100   1177   0      0  14020      0                              0
+  0      0   0      0   0      0      0      0                              0100 864.3k 100 864.3k   0      0  4.14M      0                              0100 864.3k 100 864.3k   0      0  4.14M      0                              0100 864.3k 100 864.3k   0      0  4.14M      0                              0
+-rw-r--r-- 1 runner runner 885098 Nov 30 03:44 app/src/main/assets/vad/silero.bin
+72 checks, 0 failed
+CMake Warning (deprecated) at whisper.cpp/CMakeLists.txt:1 (cmake_minimum_required):
+  Compatibility with CMake < 3.10 will be removed from a future version of
+  CMake.
+
+  Update the VERSION argument <min> value.  Or, use the <min>...<max> syntax
+  to tell CMake that the project requires at least <min> but has been updated
+  to work with policies introduced by <max> or earlier.
+This warning is for project developers.  Use -Wno-author or -Wno-deprecated
+to suppress it.
+
+  % Total    % Received % Xferd  Average Speed  Time    Time    Time   Current
+                                 Dload  Upload  Total   Spent   Left   Speed
+  0      0   0      0   0      0      0      0                              0100   1139 100   1139   0      0  24707      0                              0100   1139 100   1139   0      0  24667      0                              0
+  0      0   0      0   0      0      0      0                              0100 74.09M 100 74.09M   0      0 212.1M      0                              0100 74.09M 100 74.09M   0      0 212.0M      0                              0100 74.09M 100 74.09M   0      0 212.0M      0                              0
+ok   engine loads (null)
+backend: CPU
+WHISPER : VITISAI = 0 | COREML = 0 | OPENVINO = 0 | CPU : SSE3 = 1 | SSSE3 = 1 | AVX = 1 | AVX2 = 1 | F16C = 1 | FMA = 1 | BMI2 = 1 | AVX512 = 1 | AVX512_VBMI = 1 | AVX512_VNNI = 1 | AVX512_BF16 = 1 | REPACK = 1 | 
+whisper_model_load: invalid model data (bad magic)
+
+whisper_init_with_params_no_state: failed to load model
+
+ok   a file that is not a model is refused
+ok   round trip keeps the length
+ok   VAD model loads
+ok   VAD finds speech
+speech parts: 4, first 0.25–2.34
+ok   speech covers the 11 s sample
+ok   no speech in silence
+ok   model loads
+ok   model is multilingual
+text:  And so my fellow Americans ask not what your country can do for you, ask what you can do for your country.  (470 ms)
+ok   transcribe returns 0 (0)
+ok   recognised the sentence
+ok   segment times in milliseconds
+ok   progress reported
+ok   auto language runs
+ok   detects English (en)
+ok   beam search runs
+ok   beam search result
+whisper_full_with_state: failed to encode
+
+ok   abort stops the run (1, 440 ms)
+whisper_full_with_state: encoder_begin_callback returned false - aborting
+
+ok   stop before the run is not lost
+ok   listener exception is passed on
+ok   usable after an exception
+ALL OK
+::error::Repository secret SIGNING_PASSWORD is missing. See signing/README.md.
