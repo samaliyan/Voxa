@@ -1,0 +1,63 @@
+CPU(s):                                  4
+Model name:                              Neoverse-N2
+Flags:                                   fp asimd evtstrm aes pmull sha1 sha2 crc32 atomics fphp asimdhp cpuid asimdrdm jscvt fcma lrcpc dcpop sha3 sm3 sm4 asimddp sha512 sve asimdfhm uscat ilrcpc flagm sb paca pacg dcpodp sve2 sveaes svebitperm svesha3 svesm4 flagm2 frint svei8mm svebf16 i8mm bf16
+E: Failed to fetch http://ports.ubuntu.com/ubuntu-ports/pool/main/s/speex/libspeex1_1.2.1-2ubuntu2.24.04.1_arm64.deb  404  Not Found [IP: 91.189.92.19 80]
+E: Failed to fetch http://ports.ubuntu.com/ubuntu-ports/pool/main/libs/libssh/libssh-gcrypt-4_0.10.6-2ubuntu0.5_arm64.deb  404  Not Found [IP: 91.189.92.19 80]
+E: Unable to fetch some archives, maybe run apt-get update or try with --fix-missing?
+warning: refs/tags/v1.9.6 00c1630c14fc8fc187aa4c5ae3975d81ac2e6517 is not a commit!
+Note: switching to '96ec4d9823e9d0211944172da35f9f29134af990'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+CMake Deprecation Warning at CMakeLists.txt:1 (cmake_minimum_required):
+  Compatibility with CMake < 3.10 will be removed from a future version of
+  CMake.
+
+  Update the VERSION argument <min> value.  Or, use the <min>...<max> syntax
+  to tell CMake that the project requires at least <min> but has been updated
+  to work with policies introduced by <max> or earlier.
+
+
+CMake Deprecation Warning at CMakeLists.txt:1 (cmake_minimum_required):
+  Compatibility with CMake < 3.10 will be removed from a future version of
+  CMake.
+
+  Update the VERSION argument <min> value.  Or, use the <min>...<max> syntax
+  to tell CMake that the project requires at least <min> but has been updated
+  to work with policies introduced by <max> or earlier.
+
+
+-rw-r--r-- 1 runner runner  473992235 Nov 30 06:49 m-large-v3-turbo-q4_0.bin
+-rw-r--r-- 1 runner runner  473992235 Nov 30 06:49 m-large-v3-turbo-q4_k.bin
+-rw-r--r-- 1 runner runner  574041195 Nov 30 06:49 m-large-v3-turbo-q5_0.bin
+-rw-r--r-- 1 runner runner  574041195 Nov 30 06:50 m-large-v3-turbo-q5_k.bin
+-rw-r--r-- 1 runner runner  874188075 Nov 30 06:49 m-large-v3-turbo-q8_0.bin
+-rw-r--r-- 1 runner runner 1624555275 Nov 30 06:48 m-large-v3-turbo.bin
+bench.sh: line 22: ffmpeg: command not found
+RESULT i8mm     large-v3-turbo-q5_0    encoder: 24637.36 ms /     1 runs ( 24637.36 ms per run) 66s audio in 0.0s | 
+RESULT i8mm     large-v3-turbo-q8_0    encoder: 7778.98 ms /     1 runs (  7778.98 ms per run) 66s audio in 0.0s | 
+RESULT i8mm     large-v3-turbo-q4_0    encoder: 7172.75 ms /     1 runs (  7172.75 ms per run) 66s audio in 0.0s | 
+RESULT i8mm     large-v3-turbo-q4_k    encoder: 9901.89 ms /     1 runs (  9901.89 ms per run) 66s audio in 0.0s | 
+RESULT i8mm     large-v3-turbo-q5_k    encoder: 11439.39 ms /     1 runs ( 11439.39 ms per run) 66s audio in 0.0s | 
+RESULT dotprod  large-v3-turbo-q5_0    encoder: 24631.71 ms /     1 runs ( 24631.71 ms per run) 66s audio in 0.0s | 
+RESULT dotprod  large-v3-turbo-q8_0    encoder: 8892.28 ms /     1 runs (  8892.28 ms per run) 66s audio in 0.0s | 
+RESULT dotprod  large-v3-turbo-q4_0    encoder: 8075.70 ms /     1 runs (  8075.70 ms per run) 66s audio in 0.0s | 
+RESULT dotprod  large-v3-turbo-q4_k    encoder: 11411.63 ms /     1 runs ( 11411.63 ms per run) 66s audio in 0.0s | 
+RESULT dotprod  large-v3-turbo-q5_k    encoder: 12305.11 ms /     1 runs ( 12305.11 ms per run) 66s audio in 0.0s | 
+THREADS 2 q5_0 0.0s
+THREADS 4 q5_0 0.0s
+THREADS 6 q5_0 0.0s
+THREADS 8 q5_0 0.0s
