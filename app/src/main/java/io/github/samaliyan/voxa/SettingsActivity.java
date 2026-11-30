@@ -81,7 +81,7 @@ public final class SettingsActivity extends Activity {
         c.addView(keyCard(p.geminiKey(), "AIza…", p::setGeminiKey, k -> new Gemini(k).test(),
                 "Gemini گوگل کلمه‌های آلمانی یا انگلیسی وسط جملهٔ فارسی را به همان زبان می‌نویسد؛ برای کلاس زبان بهترین است.\n"
                         + "کلید رایگان: در aistudio.google.com/apikey با حساب گوگل وارد شوید، «Create API key» را بزنید و کلیدی را که با AIza شروع می‌شود اینجا بچسبانید. "
-                        + "پلن رایگان در روز تعداد محدودی درخواست دارد (هر درخواست حدود سه دقیقه صدا). در ایران VPN لازم است.",
+                        + "پلن رایگان در روز تعداد محدودی درخواست دارد (هر درخواست تا ۱۵ دقیقه صدا؛ یک کلاس یک‌ساعته حدود ۴ درخواست). در ایران VPN لازم است.",
                 "باز کردن aistudio.google.com", "https://aistudio.google.com/apikey"));
 
         c.addView(ui.section("تبدیل آنلاین با Groq"));

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4
+
+- Gemini: 15 minutes of audio per request instead of 3, so a one-hour class takes about 4 requests of the free daily quota instead of 20.
+
 ## 1.3
 
 - New online engine: Google Gemini (free key from aistudio.google.com). It is made for language classes: German or English words inside a Persian sentence are written in their own language and spelling instead of in Persian letters. Choose "Gemini" under the transcription method.

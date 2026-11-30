@@ -143,8 +143,7 @@ final class Gemini {
             return new JSONObject()
                     .put("responseMimeType", "application/json")
                     .put("responseSchema", schema)
-                    .put("maxOutputTokens", 32768)
-                    .toString();
+                    .toString();            // no output limit: the model's own maximum (long windows)
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }

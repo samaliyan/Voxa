@@ -147,7 +147,7 @@ final class Pipeline {
             String[] codes = mixed ? Lang.parts(job.language) : null;
             List<SpeechWindows.Window> windows = mixed
                     ? LangPlan.units(speech, totalSec, offline ? LangPlan.UNIT_MAX : 15)
-                    : SpeechWindows.build(speech, totalSec, 0.3, 1.0, offline ? 150 : gemini ? 180 : 600);
+                    : SpeechWindows.build(speech, totalSec, 0.3, 1.0, offline ? 150 : gemini ? GeminiEngine.WINDOW_SEC : 600);
             if (windows.isEmpty()) {
                 t.status = Transcript.DONE;
                 t.error = "در این فایل صحبتی پیدا نشد.";
@@ -572,6 +572,9 @@ final class Pipeline {
 
     /** Gemini: windows of a few minutes, sent as they are; it writes each language in its own script. */
     static final class GeminiEngine implements Engine {
+        static final int WINDOW_SEC = 900;      // 15 minutes per request: a one-hour class is about 4 requests
+        static final int WAV_PART_SEC = 170;    // WAV: 170 s ≈ 5.4 MB, under the 20 MB request limit as base64
+
         private final Gemini gemini;
         private final File upload;
         private boolean wav;        // the service refused the compressed audio once: send WAV from then on
@@ -586,30 +589,61 @@ final class Pipeline {
             return "gemini";
         }
 
+        /** The service refused the compressed audio: the window is sent again as WAV, in parts. */
+        private static final class SwitchToWav extends IOException {
+            SwitchToWav() { super("switch to wav"); }
+        }
+
         @Override public List<Segment> run(float[] samples, SpeechWindows.Window win, String lang, String prompt, Job job, Fraction p)
                 throws IOException {
+            try {
+                return runParts(samples, win, job, p);
+            } catch (SwitchToWav e) {
+                wav = true;
+                return runParts(samples, win, job, p);
+            }
+        }
+
+        private List<Segment> runParts(float[] samples, SpeechWindows.Window win, Job job, Fraction p) throws IOException {
+            // compressed audio goes in one request (15 min ≈ 3.6 MB); uncompressed WAV is sent in parts
+            // so each request stays under the service's size limit
+            List<Segment> out = new ArrayList<>();
+            int part = wav ? WAV_PART_SEC * 16000 : samples.length;
+            for (int start = 0; start < samples.length; start += part) {
+                int n = Math.min(part, samples.length - start);
+                float[] piece = n == samples.length ? samples : java.util.Arrays.copyOfRange(samples, start, start + n);
+                double offset = start / 16000.0;
+                for (Segment s : request(piece, job)) {
+                    out.add(new Segment(win.toSourceMs(offset + s.startMs / 1000.0), win.toSourceMs(offset + s.endMs / 1000.0), s.text));
+                    job.lastText = s.text;
+                }
+                p.update((start + n) / (double) samples.length);
+            }
+            p.update(1);
+            return out;
+        }
+
+        /** One request; waits out rate limits and retries passing faults. Times are within these samples. */
+        private List<Segment> request(float[] samples, Job job) throws IOException {
             double seconds = samples.length / 16000.0;
             try {
                 int failures = 0;
                 String mime = encode(samples);
+                // the phone could not compress: a long window has to go as WAV parts
+                if (mime.contains("wav") && samples.length > WAV_PART_SEC * 16000) throw new SwitchToWav();
                 while (true) {
                     if (job.cancel) throw new Cancelled();
                     try {
-                        Gemini.Result r = gemini.transcribe(upload, mime, seconds, job.language);
-                        List<Segment> out = new ArrayList<>();
-                        for (Segment s : r.segments) {
-                            out.add(new Segment(win.toSourceMs(s.startMs / 1000.0), win.toSourceMs(s.endMs / 1000.0), s.text));
-                            job.lastText = s.text;
-                        }
-                        p.update(1);
-                        return out;
+                        job.detail = "در انتظار پاسخ Gemini";
+                        Jobs.notifyChanged();
+                        return gemini.transcribe(upload, mime, seconds, job.language).segments;
                     } catch (Groq.Wait w) {
                         if (w.daily) throw new Groq.Fatal("سهمیهٔ رایگان امروز Gemini تمام شده است. فردا ادامه دهید (کار از همین‌جا ادامه پیدا می‌کند) یا روش دیگری انتخاب کنید.");
+                        job.detail = "";
                         Online.waitFor(job, Math.min(w.seconds, 600));
                     } catch (Gemini.BadRequest b) {
                         if (wav) throw new Groq.Fatal("Gemini این بخش صوتی را نپذیرفت. " + b.getMessage());
-                        wav = true;         // try the same window once more as WAV
-                        mime = encode(samples);
+                        throw new SwitchToWav();
                     } catch (Groq.Fatal f) {
                         throw f;
                     } catch (IOException e) {
@@ -617,10 +651,12 @@ final class Pipeline {
                         if (++failures > 4) {
                             throw new Groq.Fatal("اتصال به Gemini برقرار نشد. اینترنت و VPN را بررسی کنید و دوباره امتحان کنید (کار از همین‌جا ادامه پیدا می‌کند).");
                         }
+                        job.detail = "";
                         Online.waitFor(job, 5L * failures * failures);
                     }
                 }
             } finally {
+                job.detail = "";
                 //noinspection ResultOfMethodCallIgnored
                 upload.delete();
             }
