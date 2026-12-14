@@ -96,6 +96,82 @@ public final class OnlineTest {
         check(Gemini.generationConfig().contains("\"responseSchema\""), "answer schema sent");
         check(Gemini.prompt(180, "fa+de").contains("German"), "prompt names the languages");
 
+
+        // model choice: Transcribe first, then newest; live, image, speech-output and embedding left out
+        String all = "{\"models\":["
+                + "{\"name\":\"models/gemini-2.5-flash\",\"supportedGenerationMethods\":[\"generateContent\"]},"
+                + "{\"name\":\"models/gemini-3.8-flash\",\"supportedGenerationMethods\":[\"generateContent\"]},"
+                + "{\"name\":\"models/gemini-transcribe-1\",\"supportedGenerationMethods\":[\"createInteraction\"]},"
+                + "{\"name\":\"models/gemini-transcribe-live-1\",\"supportedGenerationMethods\":[\"bidiGenerateContent\"]},"
+                + "{\"name\":\"models/gemini-2.5-flash-image\",\"supportedGenerationMethods\":[\"generateContent\"]},"
+                + "{\"name\":\"models/gemini-2.5-flash-preview-tts\",\"supportedGenerationMethods\":[\"generateContent\"]},"
+                + "{\"name\":\"models/gemini-embedding-001\",\"supportedGenerationMethods\":[\"embedContent\"]}]}";
+        eq(Gemini.usableModels(all).toString(), "[gemini-transcribe-1, gemini-3.8-flash, gemini-2.5-flash]", "model list for the settings");
+        eq(Gemini.usableModels("not json").size(), 0, "bad model list: nothing");
+        check(Gemini.isTranscribeModel("gemini-transcribe-1") && !Gemini.isTranscribeModel("gemini-3.8-flash"), "transcribe model detected");
+
+        // Transcribe request
+        org.json.JSONObject req = new org.json.JSONObject(Gemini.interactionBody("gemini-transcribe-1", "https://x/files/a", "audio/mp4", "fa"));
+        eq(req.getString("model"), "gemini-transcribe-1", "request model");
+        eq(req.getJSONArray("input").getJSONObject(0).getString("type"), "audio", "audio input");
+        eq(req.getJSONArray("input").getJSONObject(0).getString("uri"), "https://x/files/a", "file uri");
+        org.json.JSONObject tc = req.getJSONObject("generation_config").getJSONObject("transcription_config");
+        eq(tc.getJSONArray("language_codes").getString(0), "fa-IR", "Persian hint");
+        eq(tc.getJSONObject("mode").getJSONArray("timestamp_granularities").getString(0), "word", "word times asked");
+        check(!new org.json.JSONObject(Gemini.interactionBody("m", "u", "audio/mp4", "fa+de"))
+                .getJSONObject("generation_config").getJSONObject("transcription_config").has("language_codes"), "mixed: no language hint");
+
+        // offsets
+        eq(Gemini.offset("1.250s"), 1.25, "offset string");
+        eq(Gemini.offset(2), 2.0, "offset number");
+        eq(Gemini.offset(new org.json.JSONObject("{\"seconds\":3,\"nanos\":500000000}")), 3.5, "offset object");
+        check(Double.isNaN(Gemini.offset(null)), "missing offset");
+
+        // Transcribe answer: words grouped at a pause and after a sentence; punctuation joined
+        String words = "{\"id\":\"i1\",\"status\":\"completed\",\"steps\":[{\"type\":\"model_output\",\"content\":[{\"type\":\"text\","
+                + "\"text\":\"سلام. Wie geht's?\",\"annotations\":["
+                + "{\"type\":\"word_info\",\"text\":\"سلام\",\"start_offset\":\"0.100s\",\"end_offset\":\"0.600s\"},"
+                + "{\"type\":\"word_info\",\"text\":\"دوستان\",\"start_offset\":\"0.700s\",\"end_offset\":\"1.200s\"},"
+                + "{\"type\":\"word_info\",\"text\":\"خوبید.\",\"start_offset\":\"1.300s\",\"end_offset\":\"2.400s\"},"
+                + "{\"type\":\"word_info\",\"text\":\"Wie\",\"start_offset\":\"4.000s\",\"end_offset\":\"4.300s\"},"
+                + "{\"type\":\"word_info\",\"text\":\"geht's\",\"start_offset\":\"4.300s\",\"end_offset\":\"4.800s\"},"
+                + "{\"type\":\"word_info\",\"text\":\"?\",\"start_offset\":\"4.800s\",\"end_offset\":\"4.900s\"}]}]}]}";
+        r = Gemini.parseInteraction(words, 10);
+        eq(r.segments.size(), 2, "transcribe: two segments");
+        eq(r.segments.get(0).text, "سلام دوستان خوبید.", "transcribe: first sentence");
+        eq(r.segments.get(0).startMs, 100L, "transcribe: start of first");
+        eq(r.segments.get(0).endMs, 2400L, "transcribe: end of first");
+        eq(r.segments.get(1).text, "Wie geht's?", "transcribe: punctuation joined");
+        eq(r.segments.get(1).startMs, 4000L, "transcribe: start after the pause");
+
+        // long speech without pauses is cut at 15 seconds
+        StringBuilder lw = new StringBuilder("{\"status\":\"completed\",\"steps\":[{\"content\":[{\"type\":\"text\",\"annotations\":[");
+        for (int i = 0; i < 40; i++) {
+            if (i > 0) lw.append(',');
+            lw.append("{\"type\":\"word_info\",\"text\":\"w").append(i).append("\",\"start_offset\":\"").append(i * 0.8)
+                    .append("s\",\"end_offset\":\"").append(i * 0.8 + 0.7).append("s\"}");
+        }
+        lw.append("]}]}]}");
+        r = Gemini.parseInteraction(lw.toString(), 40);
+        check(r.segments.size() >= 2, "transcribe: long speech split");
+        for (Segment x : r.segments) check(x.endMs - x.startMs <= 16000, "transcribe: segment at most about 15 s");
+
+        // text only (no word times): sentences spread over the audio
+        r = Gemini.parseInteraction("{\"status\":\"completed\",\"output_text\":\"Eins. Zwei drei.\"}", 9);
+        eq(r.segments.size(), 2, "transcribe text only: two sentences");
+        eq(r.segments.get(1).endMs, 9000L, "transcribe text only: ends at the end");
+
+        // failed job, unfinished status, bad answer
+        thrown = false;
+        try {
+            Gemini.parseInteraction("{\"status\":\"failed\",\"error\":{\"message\":\"x\"}}", 5);
+        } catch (IOException e) {
+            thrown = e.getMessage().contains("failed");
+        }
+        check(thrown, "transcribe: failed job reported");
+        check(Gemini.pending("in_progress") && !Gemini.pending("completed"), "transcribe: status waiting");
+        eq(Gemini.parseInteraction("{\"status\":\"completed\",\"steps\":[]}", 5).segments.size(), 0, "transcribe: no speech");
+
         // Groq
         Groq.Result g = Groq.parse("{\"language\":\"German\",\"segments\":[{\"start\":0,\"end\":1.5,\"text\":\" Hallo\"}]}");
         eq(g.language, "de", "Groq language name to code");

@@ -18,7 +18,8 @@ import java.io.File;
 public final class SettingsActivity extends Activity {
     private Ui ui;
     private Prefs p;
-    private TextView modelValue, storageValue;
+    private TextView modelValue, storageValue, geminiModelValue;
+    private boolean loadingModels;
     private Updater updater;
 
     @Override protected void onCreate(Bundle b) {
@@ -78,11 +79,20 @@ public final class SettingsActivity extends Activity {
 
         // online
         c.addView(ui.section("تبدیل آنلاین با Gemini (کلاس‌های دو زبانه)"));
-        c.addView(keyCard(p.geminiKey(), "AIza…", p::setGeminiKey, k -> new Gemini(k).test(),
+        LinearLayout geminiCard = keyCard(p.geminiKey(), "Gemini API key", p::setGeminiKey, k -> new Gemini(k).test(),
                 "Gemini گوگل کلمه‌های آلمانی یا انگلیسی وسط جملهٔ فارسی را به همان زبان می‌نویسد؛ برای کلاس زبان بهترین است.\n"
-                        + "کلید رایگان: در aistudio.google.com/apikey با حساب گوگل وارد شوید، «Create API key» را بزنید و کلیدی را که با AIza شروع می‌شود اینجا بچسبانید. "
+                        + "کلید رایگان: در aistudio.google.com/apikey با حساب گوگل وارد شوید، «Create API key» را بزنید و کلید را اینجا بچسبانید. "
                         + "پلن رایگان در روز تعداد محدودی درخواست دارد (هر درخواست تا ۱۵ دقیقه صدا؛ یک کلاس یک‌ساعته حدود ۴ درخواست). در ایران VPN لازم است.",
-                "باز کردن aistudio.google.com", "https://aistudio.google.com/apikey"));
+                "باز کردن aistudio.google.com", "https://aistudio.google.com/apikey");
+        geminiCard.addView(ui.divider());
+        geminiModelValue = ui.text(14, ui.accent, Ui.medium());
+        geminiModelValue.setTextDirection(View.TEXT_DIRECTION_LTR);
+        LinearLayout gm = ui.settingRow("مدل Gemini",
+                "«خودکار» جدیدترین مدل Flash را انتخاب می‌کند. مدل‌های Transcribe مخصوص تبدیل گفتار به متن هستند.", geminiModelValue);
+        gm.setBackground(ui.ripple(ui.round(0, 12), 12));
+        gm.setOnClickListener(v -> chooseGeminiModel());
+        geminiCard.addView(gm);
+        c.addView(geminiCard);
 
         c.addView(ui.section("تبدیل آنلاین با Groq"));
         c.addView(keyCard(p.groqKey(), "gsk_…", p::setGroqKey, k -> new Groq(k).test(),
@@ -152,6 +162,8 @@ public final class SettingsActivity extends Activity {
         Models.Info m = Models.active(this);
         modelValue.setText(m != null ? m.name : "دانلود نشده");
         modelValue.setTextColor(m != null ? ui.accent : ui.warn);
+        String gmodel = p.geminiModel();
+        geminiModelValue.setText(gmodel.isEmpty() ? "خودکار" : gmodel);
         new Thread(() -> {
             long n = Store.folderSize(Store.audioDir(this));
             runOnUiThread(() -> storageValue.setText(Formats.size(n)));
@@ -180,6 +192,58 @@ public final class SettingsActivity extends Activity {
                     runOnUiThread(this::refreshValues);
                 }).start())
                 .setNegativeButton("انصراف", null));
+    }
+
+    /** Lists the models of the saved key and lets one be chosen ("automatic" first). */
+    private void chooseGeminiModel() {
+        String key = p.geminiKey();
+        if (key.isEmpty()) {
+            ui.toast("اول کلید Gemini را وارد و ذخیره کنید.");
+            return;
+        }
+        if (loadingModels) return;
+        loadingModels = true;
+        geminiModelValue.setText("در حال دریافت…");
+        new Thread(() -> {
+            java.util.List<String> models = null;
+            String err = null;
+            try {
+                models = new Gemini(key).listModels();
+                if (models.isEmpty()) err = "این کلید به مدل مناسبی از Gemini دسترسی ندارد.";
+            } catch (Groq.Fatal f) {
+                err = f.getMessage();
+            } catch (Groq.Wait w) {
+                err = "محدودیت سرعت Gemini؛ کمی بعد دوباره امتحان کنید.";
+            } catch (java.io.IOException e) {
+                err = "اتصال به Gemini برقرار نشد. اینترنت و VPN را بررسی کنید.";
+            }
+            final java.util.List<String> list = models;
+            final String error = err;
+            runOnUiThread(() -> {
+                loadingModels = false;
+                if (isFinishing() || isDestroyed()) return;
+                refreshValues();
+                if (error != null) {
+                    ui.toastLong(error);
+                    return;
+                }
+                String[] items = new String[list.size() + 1];
+                items[0] = "خودکار (جدیدترین Flash)";
+                int sel = 0;
+                for (int i = 0; i < list.size(); i++) {
+                    items[i + 1] = list.get(i);
+                    if (list.get(i).equals(p.geminiModel())) sel = i + 1;
+                }
+                if (sel == 0 && !p.geminiModel().isEmpty()) {
+                    ui.toastLong("مدل قبلی (" + p.geminiModel() + ") دیگر در فهرست این کلید نیست.");
+                }
+                ui.show(ui.dialog().setTitle("مدل Gemini").setSingleChoiceItems(items, sel, (d, w) -> {
+                    p.setGeminiModel(w == 0 ? "" : items[w]);
+                    refreshValues();
+                    d.dismiss();
+                }).setNegativeButton("انصراف", null));
+            });
+        }).start();
     }
 
     private void openUrl(String u) {

@@ -54,6 +54,11 @@ final class Prefs {
 
     void setGeminiKey(String v) { p.edit().putString("gemini_key", v == null ? "" : v.trim()).apply(); }
 
+    /** Gemini model chosen in the settings; "" = automatic (the newest Flash model). */
+    String geminiModel() { return p.getString("gemini_model", ""); }
+
+    void setGeminiModel(String v) { p.edit().putString("gemini_model", v == null ? "" : v.trim()).apply(); }
+
     /** true = beam search (more accurate, slower) */
     boolean accurate() { return p.getBoolean("accurate", false); }
 

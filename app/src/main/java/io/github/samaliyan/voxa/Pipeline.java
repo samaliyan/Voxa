@@ -153,7 +153,7 @@ final class Pipeline {
                 t.error = "در این فایل صحبتی پیدا نشد.";
                 return t;
             }
-            engine = offline ? new Offline(c, prefs) : gemini ? new GeminiEngine(c, prefs.geminiKey()) : new Online(c, prefs.groqKey());
+            engine = offline ? new Offline(c, prefs) : gemini ? new GeminiEngine(c, prefs.geminiKey(), prefs.geminiModel()) : new Online(c, prefs.groqKey());
             t.model = engine.name();
 
             // windows with their language; null = found by the online service window by window
@@ -577,11 +577,12 @@ final class Pipeline {
 
         private final Gemini gemini;
         private final File upload;
+        private Job current;
         private boolean wav;        // the service refused the compressed audio once: send WAV from then on
 
-        GeminiEngine(Context c, String key) throws IOException {
+        GeminiEngine(Context c, String key, String model) throws IOException {
             if (key == null || key.trim().isEmpty()) throw new Groq.Fatal("برای Gemini، کلید رایگان را در تنظیمات وارد کنید.");
-            gemini = new Gemini(key.trim());
+            gemini = new Gemini(key.trim(), model).stopWhen(() -> current != null && current.cancel);
             upload = new File(c.getCacheDir(), "upload-gemini");
         }
 
@@ -605,6 +606,7 @@ final class Pipeline {
         }
 
         private List<Segment> runParts(float[] samples, SpeechWindows.Window win, Job job, Fraction p) throws IOException {
+            current = job;
             // compressed audio goes in one request (15 min ≈ 3.6 MB); uncompressed WAV is sent in parts
             // so each request stays under the service's size limit
             List<Segment> out = new ArrayList<>();

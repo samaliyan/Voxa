@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5
+
+- Choose the Gemini model in Settings › Gemini model: "Automatic" (newest Flash, as before) or any model your key can use, including Google's speech-to-text models (Gemini Transcribe).
+- Gemini Transcribe models are supported: the audio is uploaded to Google and comes back with the time of every word, grouped into sentences.
+- Keys in Google's newer format (not starting with AIza) are no longer described as wrong in the help text.
+
 ## 1.4
 
 - Gemini: 15 minutes of audio per request instead of 3, so a one-hour class takes about 4 requests of the free daily quota instead of 20.
